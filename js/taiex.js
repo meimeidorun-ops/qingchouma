@@ -192,6 +192,8 @@ function openIndex(mkt, opt) {
   ixDrawChips();
   if (typeof paintIndexTemp === 'function') paintIndexTemp();
   if (typeof paintIndexVal === 'function') paintIndexVal();
+  // 提醒帶進來 → 直接捲到 K 線（上方溫度區晚一點才畫好會把 K 線往下推，所以 1 秒後再捲一次）
+  if (opt && opt.view) [50, 1000].forEach(ms => setTimeout(() => { const el = $('#ix-mkt'); if (el && Ix.tmp) el.scrollIntoView({ block: 'start' }); }, ms));
   clearInterval(Ix.timer);
   // 盤中：指數報價與即時走勢 20 秒、日K 60 秒更新一次
   let n = 0;
