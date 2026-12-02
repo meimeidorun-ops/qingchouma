@@ -746,3 +746,23 @@ body {
 .im-name { font-weight: 700; margin-bottom: 4px; }
 .im-ev { font-size: 12px; margin: 2px 0; }
 .im-ev .wl-live { margin: 0 4px; }
+
+/* ---- 族群輪動四象限（2026-12-03，js/sectorquad.js） ---- */
+.rq-card { margin: 0 12px 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--glass, var(--bg-elev)); overflow: hidden; }
+.rq-card[hidden] { display: none; }
+.rq-bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: 13px; cursor: pointer; min-height: 22px; }
+.rq-bar > span:first-child { font-weight: 600; white-space: nowrap; }
+.rq-sum { flex: 1; min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rq-arw { color: var(--text-dim); }
+.rq-svg { display: block; margin: 0 auto; }
+.rq-axis { stroke: var(--text-dim); stroke-opacity: .45; stroke-dasharray: 3 3; }
+.rq-q { font-size: 11px; fill: var(--text-dim); fill-opacity: .75; }
+.rq-ax { font-size: 10px; fill: var(--text-dim); }
+.rq-lbl { font-size: 11px; fill: var(--text); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; pointer-events: none; }
+.rq-lbl.sel { fill: var(--accent); font-weight: 600; }
+.rq-info { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12px; line-height: 1.5; border-top: 1px solid var(--border); }
+.rq-info > div { flex: 1; min-width: 0; }
+.rq-tag { white-space: nowrap; margin-left: 6px; padding: 0 5px; border: 1px solid var(--border); border-radius: 6px; color: var(--text-dim); font-size: 11px; }
+.rq-warn { color: var(--accent); }
+.rq-go { flex: none; border: 1px solid var(--accent); background: transparent; color: var(--accent); border-radius: 8px; padding: 6px 8px; font-size: 12px; }
+.rq-note { padding: 4px 10px 8px; font-size: 12px; color: var(--text-dim); line-height: 1.5; }
