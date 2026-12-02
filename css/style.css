@@ -775,3 +775,16 @@ body {
 .sig-st { font-size: 12px; color: var(--text-dim); margin: -1px 0 3px 16px; line-height: 1.45; }
 .sig-st.ok { color: #f2c744; }
 .sig-foot { font-size: 12px; color: var(--text-dim); margin-top: 6px; line-height: 1.5; }
+/* ===== 分點習性標籤：隔日沖／波段（2026-12-03，路線圖第 10 步）===== */
+.brt-box { margin: 0 12px 6px; font-size: 13px; }
+.brt-box > summary { cursor: pointer; color: var(--text-dim); padding: 6px 4px; list-style: none; }
+.brt-box > summary::before { content: '▸ '; }
+.brt-box[open] > summary::before { content: '▾ '; }
+.brt-box > summary .dim { margin-left: 6px; font-size: 12px; }
+.brt-sum { padding: 2px 4px 4px; font-size: 13px; line-height: 1.5; }
+.brt-note { padding: 0 4px 4px !important; margin: 0; }
+.brt-tag { display: inline-block; font-size: 12px; line-height: 15px; padding: 0 3px; margin-right: 3px; border: 1px solid; border-radius: 4px; vertical-align: 1px; }
+.brt-tag.t-c { color: #f2c744; border-color: #f2c744; }
+.brt-tag.t-b { color: #8fb8ff; border-color: #8fb8ff; }
+.brt-tag.t-m { color: #aab3c2; border-color: #aab3c2; }
+.brt-tag.obs { border-style: dashed; opacity: .8; }

@@ -362,7 +362,7 @@ async function loadBranch() {
         <table class="data-table compact branch-table">
           <thead><tr><th>分點</th><th>買進</th><th>賣出</th><th>${dir === 'up' ? '買超' : '賣超'}</th><th>佔成交</th></tr></thead>
           <tbody>${rows.map(r => `<tr>
-            <td>${r.bid ? `<span class="br-link" data-bid="${r.bid}" data-bhid="${r.bhid || r.bid}" data-name="${r.name}">${r.name}</span>` : r.name}</td>
+            <td>${r.bid ? `<span class="brt-b" data-bid="${r.bid}"></span>` : ''}${r.bid ? `<span class="br-link" data-bid="${r.bid}" data-bhid="${r.bhid || r.bid}" data-name="${r.name}">${r.name}</span>` : r.name}</td>
             <td>${numFmt(r.buy)}</td>
             <td>${numFmt(r.sell)}</td>
             <td class="barcell ${dir}"><div class="bar ${dir}" style="width:${Math.round((r.net || 0) / max * 100)}%"></div><span>${numFmt(r.net)}</span></td>
@@ -370,11 +370,12 @@ async function loadBranch() {
           </tr>`).join('')}</tbody>
         </table>
       </div>`;
-    body.innerHTML = '<div id="main-hist"></div>' + table(d.buy, 'up') + table(d.sell, 'down') +
+    body.innerHTML = '<div id="main-hist"></div><div id="br-type"></div>' + table(d.buy, 'up') + table(d.sell, 'down') +
       '<div class="branch-note" style="padding-top:0">點分點名稱可看它最近 20 個交易日在這檔的進出。</div>';
     body.querySelectorAll('.br-link').forEach(el =>
       el.addEventListener('click', () => openBranchHist(stock, el.dataset.bid, el.dataset.bhid, el.dataset.name)));
     loadMainHist(stock, tk, d.date);
+    if (typeof brTypeInit === 'function') brTypeInit(stock, tk, d);
   } catch (e) {
     if (tabLive('branch', tk, stock)) body.innerHTML = `<div class="error-msg">載入失敗：${e.message}</div>`;
   }
@@ -471,6 +472,7 @@ async function openBranchHist(stock, bid, bhid, name) {
       <div class="modal-title">${name}｜${stock.stock_name}</div>
       <div class="brh-sum">近 ${d.rows.length} 個交易日累計
         <b class="${signClass(d.total)}">${d.total >= 0 ? '+' : ''}${numFmt(d.total)}</b> 張，買超 ${buyDays} 天／賣超 ${d.rows.filter(r => r.net < 0).length} 天</div>
+      ${typeof brTypeLine === 'function' ? brTypeLine(stock.stock_id, bid) : ''}
       <div class="table-wrap brh-wrap">
         <table class="data-table compact branch-table">
           <thead><tr><th>日期</th><th>買進</th><th>賣出</th><th>買賣超</th></tr></thead>
@@ -533,3 +535,115 @@ async function openBranchTop(bid, bhid, name, period) {
   }
 }
 
+
+// ===== 分點習性標籤：隔日沖／波段（2026-12-03，路線圖第 10 步）=====
+// 沿用 權證超跌反彈/branch_profile.py 的判斷法，改成「這個分點在這檔股票」近約 20 個交易日的進出：
+//   每個買超日（淨買 ≥ 20 張）看接下來 2 個交易日，賣出 ≥ 當天買超的 50% → 算一次「快沖」。
+//   快沖比例 ≥60% 隔日沖、≤30% 波段、其餘混合；少於 3 次不判斷。
+// 專家小組定：交易日曆用 mk/inst.json＋分點頁資料日（沒交易的日子算 0，不用「分點最後交易日」判斷太新）；
+//   最近 2 天還沒結果的買超日不算（今天的買超只用來選分點）；不合併權證那邊的跨股分點類型；
+//   門檻固定、不要為了好看調；只描述進出習慣，不是買賣訊號、未經回測——不准加進分數、清單訊號、轉折標籤或推播。
+//   預設收合，展開才抓（前 10 名買超分點、同時 3 個請求）；結果依「股票＋資料日」存 localStorage。
+const BT_RULE = { minNet: 20, sellPct: 0.5, minEv: 3, hi: 0.6, lo: 0.3, solidEv: 6, topN: 10, conc: 3 };
+const BT_NAME = { '沖': '隔日沖', '波': '波段', '混': '混合' };
+let btCur = { id: '', res: {} };
+
+function brClassify(rows, cal) {
+  const by = {};
+  (rows || []).forEach(r => { by[String(r.date).replace(/\//g, '-')] = r.net || 0; });
+  const idx = {};
+  cal.forEach((d, i) => { idx[d] = i; });
+  let n = 0, f = 0;
+  for (const d in by) {
+    if (by[d] < BT_RULE.minNet || idx[d] === undefined) continue;
+    const nxt = cal.slice(idx[d] + 1, idx[d] + 3);
+    if (nxt.length < 2) continue;  // 後面 2 個交易日還沒有資料（太新）
+    const sold = nxt.reduce((a, x) => a + Math.max(-(by[x] || 0), 0), 0);
+    n++;
+    if (sold >= BT_RULE.sellPct * by[d]) f++;
+  }
+  const t = n < BT_RULE.minEv ? '' : f / n >= BT_RULE.hi ? '沖' : f / n <= BT_RULE.lo ? '波' : '混';
+  return { t, f, n };
+}
+function brTag(r) {
+  if (!r || !r.t) return '';
+  const cls = r.t === '沖' ? 't-c' : r.t === '波' ? 't-b' : 't-m';
+  return `<span class="brt-tag ${cls}${r.n < BT_RULE.solidEv ? ' obs' : ''}" title="${BT_NAME[r.t]}：買超 ${r.n} 次中 ${r.f} 次在 2 天內賣出一半以上">${r.t}${r.f}/${r.n}</span>`;
+}
+// 分點歷史彈窗用：這個分點在本檔的判斷依據
+function brTypeLine(stockId, bid) {
+  const r = btCur.id === stockId ? btCur.res[bid] : null;
+  if (!r) return '';
+  const txt = r.t ? `判斷為「${BT_NAME[r.t]}」` : '次數太少，不判斷';
+  return `<div class="brh-sum" style="padding-top:0">習性：近 20 日在本檔買超（≥20 張）${r.n} 次，其中 ${r.f} 次在 2 個交易日內賣出一半以上 → ${txt}（只描述，未經回測）</div>`;
+}
+function brApplyTags(res) {
+  $$('#branch-body .brt-b').forEach(el => { el.innerHTML = brTag(res[el.dataset.bid]); });
+}
+function brSummary(list, res) {
+  const g = { '沖': [0, 0], '波': [0, 0], '混': [0, 0], '': [0, 0] };
+  let tot = 0;
+  list.forEach(r => { const x = res[r.bid]; if (!x) return; const k = x.t || ''; g[k][0]++; g[k][1] += r.net || 0; tot += r.net || 0; });
+  const pc = v => tot > 0 ? Math.round(v / tot * 100) : 0;
+  const seg = k => `${BT_NAME[k] || '次數太少'} <b>${g[k][0]}</b> 家 ${numFmt(g[k][1])} 張（${pc(g[k][1])}%）`;
+  return `<div class="brt-sum">前 ${list.length} 名買超共 ${numFmt(tot)} 張：${['沖', '波', '混', ''].filter(k => g[k][0]).map(seg).join('｜')}</div>`;
+}
+function brTypeInit(stock, tk, d) {
+  const box = $('#br-type');
+  if (!box) return;
+  const day = String(d.date || '').replace(/\//g, '-');
+  const key = `brt1_${stock.stock_id}_${day}_${branchPeriod}`;
+  const list = (d.buy || []).filter(r => r.bid).slice(0, BT_RULE.topN);
+  if (!day || !list.length || /^00/.test(stock.stock_id)) return;
+  let cached = null;
+  try { Object.keys(localStorage).filter(k => k.startsWith('brt1_') && k.split('_')[2] < day).forEach(k => localStorage.removeItem(k)); } catch (e) {}  // 舊資料日的清掉
+  try { cached = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) {}
+  const open = localStorage.getItem('brt_open') === '1';
+  box.innerHTML = `<details class="brt-box"${open ? ' open' : ''}><summary>分點習性（隔日沖／波段）<span class="dim">${cached ? '' : '點開判斷前 ' + list.length + ' 名買超分點'}</span></summary>
+    <div class="brt-body"></div>
+    <p class="hint brt-note">依每個分點<b>近 20 個交易日在這檔</b>的進出：買超 ≥20 張後 2 個交易日內賣出一半以上算一次「快沖」；快沖比例 ≥60%＝<b>沖</b>（隔日沖）、≤30%＝<b>波</b>（波段）、其餘＝<b>混</b>，少於 3 次不判斷。標籤數字＝快沖次數／買超次數，少於 6 次用虛線框（樣本少，參考就好）。只描述進出習慣，不是買賣訊號，未經回測。</p></details>`;
+  const det = box.querySelector('details'), out = box.querySelector('.brt-body');
+  const show = res => {
+    btCur = { id: stock.stock_id, res };
+    brApplyTags(res);
+    out.innerHTML = brSummary(list, res);
+    const hint = det.querySelector('summary .dim');
+    if (hint) hint.textContent = '';
+  };
+  if (cached) { show(cached); return det.addEventListener('toggle', () => localStorage.setItem('brt_open', det.open ? '1' : '0')); }
+  let started = false;
+  const run = async () => {
+    if (started) return;
+    started = true;
+    out.innerHTML = '<div class="brt-sum dim">判斷中…</div>';
+    await new Promise(r => setTimeout(r, 1500));  // 讓分點表、主力圖先跑
+    let cal = [];
+    try { cal = (await Mk.load('inst')).days.slice(); } catch (e) {}
+    cal = cal.filter(x => x <= day);
+    if (!cal.includes(day)) cal.push(day);
+    const res = {};
+    let done = 0, fail = 0, i = 0;
+    const worker = async () => {
+      while (i < list.length) {
+        const r = list[i++];
+        try { res[r.bid] = brClassify((await Backend.branchHist(stock.stock_id, r.bid, r.bhid || r.bid)).rows, cal); }
+        catch (e) { fail++; }
+        done++;
+        if (!tabLive('branch', tk, stock)) return;
+        brApplyTags(res);
+        out.innerHTML = `<div class="brt-sum dim">判斷中 ${done}/${list.length}…</div>`;
+      }
+    };
+    await Promise.all(Array.from({ length: BT_RULE.conc }, worker));
+    if (!tabLive('branch', tk, stock) || !document.contains(out)) return;
+    if (!Object.keys(res).length) { out.innerHTML = '<div class="brt-sum dim">暫時判斷不了（抓不到分點歷史），稍後再點一次</div>'; started = false; return; }
+    show(res);
+    if (fail) out.insertAdjacentHTML('beforeend', `<div class="brt-sum dim">${fail} 個分點抓不到歷史，沒有標籤</div>`);
+    else try { localStorage.setItem(key, JSON.stringify(res)); } catch (e) {}
+  };
+  det.addEventListener('toggle', () => {
+    localStorage.setItem('brt_open', det.open ? '1' : '0');
+    if (det.open) run();
+  });
+  if (open) run();
+}

@@ -254,7 +254,8 @@ const Backend = {
 
   // 單一分點（b=分點代號、bhid=總公司代號）在這檔股票的近期每日進出。Returns {rows:[{date,buy,sell,net}], total}
   async branchHist(stockId, b, bhid) {
-    const json = await gasGet(`action=branchHist&id=${encodeURIComponent(stockId)}&b=${encodeURIComponent(b)}&bhid=${encodeURIComponent(bhid || b)}`);
+    // 2026-12-03：改走快速後端（Function 讀 bid，約 2 秒），失敗自動退回 Apps Script（讀 b／bhid，約 4 秒）
+    const json = await proxyGet(`action=branchHist&id=${encodeURIComponent(stockId)}&bid=${encodeURIComponent(b)}&b=${encodeURIComponent(b)}&bhid=${encodeURIComponent(bhid || b)}`);
     if (json.status !== 200 || (json.data && json.data.error)) throw new Error(json.error || (json.data && json.data.error) || 'backend error');
     return json.data;
   },
