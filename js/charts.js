@@ -116,7 +116,7 @@ function renderKLine(container, priceRows, opts = {}) {
 
   // 2026-11-26：均線可自訂（opts.maList = [{n:天數, color}]，使用者在 K 線「均線」設定）；沒給就 MA5、MA20
   const maList = (opts.maList && opts.maList.length ? opts.maList : [{ n: 5, color: '#f2c744' }, { n: 20, color: '#7aa2f7' }])
-    .map(m => ({ n: m.n, color: m.color, v: sma(closes, m.n) }));
+    .map(m => ({ n: m.n, color: m.color, label: m.label, v: sma(closes, m.n) }));
   for (const m of maList) {
     const s = chart.addSeries(LightweightCharts.LineSeries, { color: m.color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false }, 0);
     s.setData(seriesLine(dates, m.v));
@@ -246,7 +246,7 @@ function klineInfo(chart, el, rows, o) {
       `<span>${isLive ? '現價' : '收'} <b class="${c}">${f(r.close)}</b></span>` +
       (chg != null ? `<span class="${c}">${chg > 0 ? '+' : ''}${f(chg)}（${pct > 0 ? '+' : ''}${f(pct)}%）</span>` : '') +
       `<span>量 ${f(r.Trading_Volume / 1000, o.volUnit === '億' ? 0 : 0)} ${o.volUnit}</span>` +
-      o.maList.map(m => m.v[i] != null ? `<span style="color:${m.color}">MA${m.n} ${f(m.v[i])}</span>` : '').join('') +
+      o.maList.map(m => m.v[i] != null ? `<span style="color:${m.color}">${m.label || 'MA' + m.n} ${f(m.v[i])}</span>` : '').join('') +
       (inst != null ? `<span>法人 <b class="${cls(inst)}">${inst > 0 ? '+' : ''}${f(inst, 0)}</b> ${o.volUnit === '億' ? '億' : '張'}</span>` : '') +
       (mainBy.has(r.date) ? `<span>主力 <b class="${cls(mainBy.get(r.date))}">${mainBy.get(r.date) > 0 ? '+' : ''}${f(mainBy.get(r.date), 0)}</b> 張</span>` : '') +
       (() => { const m = mgBy.get(r.date); return m && m.bal != null ? `<span class="kli-mg">融資 ${f(m.bal, 0)} 張${m.chg != null ? `（<b class="${cls(m.chg)}">${m.chg > 0 ? '+' : ''}${f(m.chg, 0)}</b>）` : ''}</span>` : ''; })() +

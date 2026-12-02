@@ -699,3 +699,12 @@ body {
 .mc-toggle { display: block; width: 100%; border: 0; border-top: 1px solid var(--border); background: transparent; color: var(--text-dim); font-size: 12px; padding: 5px 12px; text-align: center; cursor: pointer; }
 .mc-toggle[hidden] { display: none; }.mkt-card > .idx-bar { scrollbar-width: none; }
 .mkt-card > .idx-bar::-webkit-scrollbar { display: none; }
+
+/* ===== 首頁「週MACD」一行提醒 #wk-bar（v94，taiex.js paintWeekHint）＋大盤頁 日／週／月K ===== */
+.wk-bar { padding: 4px 12px 6px; font-size: 12px; white-space: nowrap; overflow-x: auto; scrollbar-width: none; cursor: pointer; }
+.wk-bar::-webkit-scrollbar { display: none; }
+.wk-bar[hidden] { display: none; }
+.wk-bar::after { content: ' 週K ›'; color: var(--text-dim); }
+#ix-view { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+#ix-view::-webkit-scrollbar { display: none; }
+#ix-view .range-btn { flex: none; }

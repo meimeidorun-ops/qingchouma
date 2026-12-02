@@ -3,7 +3,12 @@
 // 指數走勢、K 線：鉅亨（TWS:TSE01:INDEX／TWS:OTC01:INDEX，手機直連）。
 // 法人買賣金額、融資融券：mk/market.json（台股AI盯盤Agent/market_export.py 抓證交所 BFI82U、MI_MARGN、櫃買 insti/summary、margin/balance）。
 const Ix = { mkt: localStorage.getItem('ix_mkt') || 'tse', view: localStorage.getItem('ix_view') || 'd', range: Number(localStorage.getItem('ix_range') || 125),
-  showInst: localStorage.getItem('ix_inst') !== '0', ind: localStorage.getItem('ix_ind') || '', who: 'all', charts: {}, rt: null, timer: null };
+  showInst: localStorage.getItem('ix_inst') !== '0', ind: localStorage.getItem('ix_ind') || '', who: 'all', charts: {}, rt: null, timer: null,
+  // 2026-12-02 週K／月K：指標另外記（週月預設 MACD）；tmp＝從首頁「週MACD」提醒帶進來，只改記憶體、不改使用者存的設定
+  indW: localStorage.getItem('ix_ind_w') ?? 'macd', tmp: false };
+const IX_PERIOD = { w: { name: '週', show: 52, ma: [{ n: 10, color: '#f2c744', label: 'MA10週' }, { n: 26, color: '#7aa2f7', label: 'MA26週' }] },
+                    m: { name: '月', show: 36, ma: [{ n: 6, color: '#f2c744', label: 'MA6月' }, { n: 12, color: '#7aa2f7', label: 'MA12月' }] } };
+const ixIsPeriod = () => Ix.view === 'w' || Ix.view === 'm';
 const IX_SYM = { tse: 'TWS:TSE01:INDEX', otc: 'TWS:OTC01:INDEX' };
 const IX_NAME = { tse: '加權指數', otc: '櫃買指數' };
 
@@ -11,11 +16,18 @@ function ixPaintBars() {
   $$('#ix-mkt .range-btn').forEach(b => b.classList.toggle('active', b.dataset.m === Ix.mkt));
   $$('#ix-view [data-v]').forEach(b => b.classList.toggle('active', b.dataset.v === Ix.view));
   $$('#ix-view [data-r]').forEach(b => { b.classList.toggle('active', Number(b.dataset.r) === Ix.range); b.style.display = Ix.view === 'd' ? '' : 'none'; });
-  $('#ix-layers').style.display = Ix.view === 'd' ? '' : 'none';
-  $('#ix-legend').style.display = Ix.view === 'd' ? '' : 'none';
-  $('#ix-kl-info').style.display = Ix.view === 'd' ? '' : 'none';
+  const kl = Ix.view !== 'rt', per = IX_PERIOD[Ix.view];
+  $('#ix-layers').style.display = kl ? '' : 'none';
+  $('#ix-legend').style.display = kl ? '' : 'none';
+  $('#ix-kl-info').style.display = kl ? '' : 'none';
+  // 週K／月K 不疊法人（法人是每日資料，對不上週／月的 K 棒）
+  $('#ix-layers [data-layer="inst"]').style.display = per ? 'none' : '';
   $('#ix-layers [data-layer="inst"]').classList.toggle('active', Ix.showInst);
-  $$('#ix-layers [data-ind]').forEach(b => b.classList.toggle('active', b.dataset.ind === Ix.ind));
+  const ind = per ? Ix.indW : Ix.ind;
+  $$('#ix-layers [data-ind]').forEach(b => b.classList.toggle('active', b.dataset.ind === ind));
+  const ma = per ? per.ma : [{ label: 'MA5', color: '#f2c744' }, { label: 'MA20', color: '#7aa2f7' }];
+  $('#ix-legend').innerHTML = ma.map(m => `<span><span class="dot" style="background:${m.color}"></span>${m.label}</span>`).join('') +
+    `<span class="dim">${per ? `量＝成交值（億）；一根＝一${per.name}，最右邊一根若還沒過完會跟著變` : '量＝成交值（億）；法人＝三大法人合計（億）'}</span>`;
   $$('#ix-inst-who .range-btn').forEach(b => b.classList.toggle('active', b.dataset.w === Ix.who));
 }
 
@@ -31,15 +43,36 @@ async function ixHeader() {
 }
 
 // 指數日K：鉅亨 resolution=D（由新到舊）→ renderKLine 用的列；量＝成交值，換成「億」（renderKLine 會再 /1000）
-async function ixDaily(days) {
+async function ixDaily(days, mkt = Ix.mkt) {
   const now = Math.floor(Date.now() / 1000);
-  const d = await cnyesGet(`/v1/charting/history?resolution=D&symbol=${IX_SYM[Ix.mkt]}&from=${now}&to=${now - 86400 * Math.ceil(days * 1.5 + 30)}`, 8000);
+  const d = await cnyesGet(`/v1/charting/history?resolution=D&symbol=${IX_SYM[mkt]}&from=${now}&to=${now - 86400 * Math.ceil(days * 1.5 + 30)}`, 8000);
   const rows = [];
   for (let i = (d.t || []).length - 1; i >= 0; i--) {
     if (d.c[i] == null || d.o[i] == null) continue;
     rows.push({ date: twTime(d.t[i]).date, open: d.o[i], max: d.h[i], min: d.l[i], close: d.c[i], Trading_Volume: (d.v[i] || 0) / 1e5 });
   }
   return rows.slice(-days);
+}
+
+// 2026-12-02：日K → 週K（週一到週五同一根）／月K。K 棒日期＝該週（月）第一個交易日，end＝最後一個交易日。
+function ixWeekKey(date) { const d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); }
+function ixAggregate(rows, kind) {
+  const out = [];
+  let cur = null, key = null;
+  for (const r of rows) {
+    const k = kind === 'w' ? ixWeekKey(r.date) : r.date.slice(0, 7);
+    if (k !== key) { cur = { date: r.date, end: r.date, open: r.open, max: r.max, min: r.min, close: r.close, Trading_Volume: r.Trading_Volume }; out.push(cur); key = k; continue; }
+    cur.end = r.date; cur.close = r.close; cur.max = Math.max(cur.max, r.max); cur.min = Math.min(cur.min, r.min); cur.Trading_Volume += r.Trading_Volume;
+  }
+  return out;
+}
+// 最後一根週K 是否已收完（今天台北時間已經是下一週，或本週五 13:30 後／週末）
+function ixWeekClosed(bar) {
+  const now = new Date(Date.now() + (480 + new Date().getTimezoneOffset()) * 60000);
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (ixWeekKey(today) !== ixWeekKey(bar.date)) return true;
+  const wd = now.getDay(), hm = now.getHours() * 100 + now.getMinutes();
+  return wd === 6 || wd === 0 || (wd === 5 && hm >= 1330);
 }
 
 // 法人買賣金額 → aggregateInstitutionalByDate 用的列（buy/sell，單位隨 scale）
@@ -76,6 +109,25 @@ async function ixDrawMain() {
       Ix.rt = renderRealtime(box, prev);
       setRealtimeData(Ix.rt, { gmtoffset: 28800, prevClose: prev, bars });
       $('#ix-note').textContent = `資料時間 ${twTime(bars[bars.length - 1].t).hms.slice(0, 5)}（盤中每 20 秒自動更新）`;
+      return;
+    }
+    const per = IX_PERIOD[view];
+    if (per) {
+      // 週K／月K：抓約 5 年日K 彙總（指標用全部資料算，畫面先顯示最近 52 週／36 個月，可左滑看更早）
+      const rows = ixAggregate(await ixDaily(1300), view);
+      if (!tabLive('ix-main', tk)) return;
+      if (!rows.length) { box.innerHTML = '<div class="error-msg">查無指數資料</div>'; return; }
+      box.style.height = `${260 + (Ix.indW ? 90 : 0)}px`;
+      const key = `${mkt}_${view}`;
+      let range = null;
+      if (Ix.charts.k && Ix.charts.k._ixKey === key) { try { range = Ix.charts.k.timeScale().getVisibleLogicalRange(); } catch (e) {} }
+      Ix.charts.k = renderKLine(box, rows, { showInst: false, indicator: Ix.indW || null, infoEl: $('#ix-kl-info'), volUnit: '億', maList: per.ma, visibleBars: per.show,
+        liveLast: twMarketOpen() });
+      Ix.charts.k._ixKey = key;
+      if (range) { try { Ix.charts.k.timeScale().setVisibleLogicalRange(range); } catch (e) {} }
+      const last = rows[rows.length - 1];
+      $('#ix-note').textContent = `最右邊一根＝${last.date.slice(5).replace('-', '/')}～${last.end.slice(5).replace('-', '/')}` +
+        (view === 'w' && !ixWeekClosed(last) ? '（本週還沒收完，數字會變）' : view === 'm' ? '（本月若還沒過完，數字會變）' : '');
       return;
     }
     const [rows, m] = await Promise.all([ixDaily(Ix.range), Mk.load('market').catch(() => null)]);
@@ -128,8 +180,11 @@ async function ixDrawChips() {
   }
 }
 
-function openIndex(mkt) {
+function openIndex(mkt, opt) {
   if (mkt) { Ix.mkt = mkt; localStorage.setItem('ix_mkt', mkt); }
+  // 從首頁「週MACD」提醒進來：暫時切到週K＋MACD（不改使用者存的設定；按了其他按鈕就照常存）
+  if (opt && opt.view) { Ix.view = opt.view; Ix.tmp = true; if (!Ix.indW) Ix.indW = 'macd'; }
+  else if (Ix.tmp && !opt) { Ix.tmp = false; Ix.view = localStorage.getItem('ix_view') || 'd'; Ix.indW = localStorage.getItem('ix_ind_w') ?? 'macd'; }
   showScreen('screen-index');
   ixPaintBars();
   ixHeader();
@@ -153,10 +208,10 @@ $('#idx-bar').addEventListener('click', e => {
   openIndex(item && /櫃買/.test(item.innerText) ? 'otc' : 'tse');
 });
 $('#btn-ix-back').addEventListener('click', () => { clearInterval(Ix.timer); goHome(); });
-$('#ix-mkt').addEventListener('click', e => { const m = e.target.dataset.m; if (!m || m === Ix.mkt) return; openIndex(m); });
+$('#ix-mkt').addEventListener('click', e => { const m = e.target.dataset.m; if (!m || m === Ix.mkt) return; openIndex(m, Ix.tmp ? { keep: 1 } : null); });
 $('#ix-view').addEventListener('click', e => {
   const ds = e.target.dataset;
-  if (ds.v) { Ix.view = ds.v; localStorage.setItem('ix_view', ds.v); }
+  if (ds.v) { Ix.view = ds.v; Ix.tmp = false; localStorage.setItem('ix_view', ds.v); }
   else if (ds.r) { Ix.range = Number(ds.r); localStorage.setItem('ix_range', ds.r); }
   else return;
   ixPaintBars();
@@ -166,12 +221,42 @@ $('#ix-view').addEventListener('click', e => {
 $('#ix-layers').addEventListener('click', e => {
   const ds = e.target.dataset;
   if (ds.layer === 'inst') { Ix.showInst = !Ix.showInst; localStorage.setItem('ix_inst', Ix.showInst ? '1' : '0'); }
+  else if (ds.ind !== undefined && ixIsPeriod()) { Ix.indW = ds.ind; if (!Ix.tmp) localStorage.setItem('ix_ind_w', ds.ind); }
   else if (ds.ind !== undefined) { Ix.ind = ds.ind; localStorage.setItem('ix_ind', ds.ind); }
   else return;
   ixPaintBars();
   ixDrawMain();
 });
 $('#ix-inst-who').addEventListener('click', e => { const w = e.target.dataset.w; if (!w) return; Ix.who = w; ixPaintBars(); ixDrawChips(); });
+// ---------------------------------------------------------------- 首頁「週MACD」一行提醒（2026-12-02，#wk-bar，盤勢卡收合時也顯示）
+// 加權指數週K 的 MACD(12,26,9)：以「已收完的最後一週」為準（避免週間來回跳），另註明本週目前的柱子顏色。只描述狀態，不是買賣訊號。
+async function paintWeekHint() {
+  const box = $('#wk-bar');
+  if (!box) return;
+  try { if (localStorage.getItem('wk_hint') === '0') { box.hidden = true; return; } } catch (e) {}
+  try {
+    const w = ixAggregate(await ixDaily(1300, 'tse'), 'w');
+    if (w.length < 60) return;
+    const { macd, hist } = computeMACD(w.map(r => r.close));
+    let i = w.length - 1;
+    const curOpen = !ixWeekClosed(w[i]);
+    if (curOpen) i--;
+    const red = hist[i] >= 0;
+    let n = 0;
+    for (let j = i; j >= 0 && hist[j] != null && (hist[j] >= 0) === red; j--) n++;
+    const grow = Math.abs(hist[i]) >= Math.abs(hist[i - 1] || 0);
+    const c = red ? 'up' : 'down';
+    const now = curOpen ? hist[w.length - 1] >= 0 : null;
+    box.innerHTML = `<span class="dim">週MACD</span> <b class="${c}">柱${red ? '紅' : '綠'}</b><span class="${c}">${n === 1 ? '（上週剛翻' + (red ? '紅' : '綠') + '）' : `連 ${n} 週`}・${grow ? '變長' : '縮短'}</span>` +
+      `<span class="dim">・DIF 在 0 軸${macd[i] >= 0 ? '上' : '下'}</span>` +
+      (curOpen && now !== red ? `<span class="${now ? 'up' : 'down'}">・本週暫翻${now ? '紅' : '綠'}</span>` : '');
+    box.hidden = false;
+  } catch (e) { /* 抓不到就不顯示 */ }
+}
+$('#wk-bar') && $('#wk-bar').addEventListener('click', e => { e.stopPropagation(); openIndex('tse', { view: 'w' }); });
+setTimeout(paintWeekHint, 1500);
+setInterval(() => { if (!document.hidden && twMarketOpen()) paintWeekHint(); }, 5 * 60000);
+
 // 切回 App 時在大盤頁 → 重抓
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && $('#screen-index').classList.contains('active')) { ixHeader(); ixDrawMain(); }
