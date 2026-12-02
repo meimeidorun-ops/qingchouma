@@ -768,3 +768,10 @@ body {
 .rq-note { padding: 4px 10px 8px; font-size: 12px; color: var(--text-dim); line-height: 1.5; }
 /* ---- K 線型態標註（2026-12-03，js/kpattern.js） ---- */
 .kli-pat { color: var(--accent); flex-basis: 100%; }
+
+/* ---- 訊號歷史統計（2026-12-03，v104）：沒有統計支持＝淡灰「觀察」 ---- */
+.sc-sig.obs, .sd-sig.obs { color: #aab3c2; opacity: .75; }
+.wl-turn.obs { color: #aab3c2; opacity: .8; border-style: dashed; }
+.sig-st { font-size: 12px; color: var(--text-dim); margin: -1px 0 3px 16px; line-height: 1.45; }
+.sig-st.ok { color: #f2c744; }
+.sig-foot { font-size: 12px; color: var(--text-dim); margin-top: 6px; line-height: 1.5; }
