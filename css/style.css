@@ -700,6 +700,21 @@ body {
 .mc-toggle[hidden] { display: none; }.mkt-card > .idx-bar { scrollbar-width: none; }
 .mkt-card > .idx-bar::-webkit-scrollbar { display: none; }
 
+/* ===== 個股頁重點卡 #dt-card（v97，js/dtcard.js）：評分、溫度、公告、規則摘要四條合一，收合時只留一行 ===== */
+.dt-card { margin: 4px 12px 6px; border-radius: 14px; background: var(--glass); border: 1px solid var(--border); overflow: hidden; }
+.dt-card[hidden] { display: none; }
+.dt-card.collapsed > div:not(.dt-sum) { display: none !important; }
+.dt-card > .dt-score, .dt-card > .dt-flags { border-bottom: 0; border-top: 1px solid var(--border); padding: 6px 12px; }
+.dt-card > .dt-insight { margin: 0; border-radius: 0; border: 0; border-top: 1px solid var(--border); }
+.dt-sum { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 12px; white-space: nowrap; overflow-x: auto; scrollbar-width: none; cursor: pointer; }
+.dt-sum::-webkit-scrollbar { display: none; }
+.dt-sum .ds-item { display: inline-flex; align-items: center; gap: 3px; }
+.dt-sum .sc-badge { margin-left: 0; }
+.dt-sum .nf { flex: none; }
+.ds-chip { font-size: 11px; padding: 1px 5px; border-radius: 999px; background: rgba(255,255,255,0.06); border: 1px solid var(--border); margin-right: 2px; }
+.ds-more { margin-left: auto; padding-left: 6px; color: var(--text-dim); }
+.ins-ic.ins-lbl { font-size: 12px; color: var(--text-dim); }
+
 /* ===== 首頁「週MACD」一行提醒 #wk-bar（v94，taiex.js paintWeekHint）＋大盤頁 日／週／月K ===== */
 .wk-bar { padding: 4px 12px 6px; font-size: 12px; white-space: nowrap; overflow-x: auto; scrollbar-width: none; cursor: pointer; }
 .wk-bar::-webkit-scrollbar { display: none; }

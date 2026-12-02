@@ -110,10 +110,11 @@ async function paintInsight(stock) {
     const r = await buildInsight(stock.stock_id);
     if (!r || currentStock !== stock) return;
     const chip = (lbl, v) => { const [, t, c] = insLevel(v); return `<span class="ins-chip ${c}"><i>${lbl}</i>${t}</span>`; };
-    box.innerHTML = `<span class="ins-ic">🧠</span>${chip('基本', r.sc.fund)}${chip('估值', r.sc.val)}${chip('籌碼', r.sc.chip)}${chip('技術', r.sc.tech)}<span class="dt-score-more">重點 ›</span>`;
+    box.innerHTML = `<span class="ins-ic ins-lbl">規則摘要</span>${chip('基本', r.sc.fund)}${chip('估值', r.sc.val)}${chip('籌碼', r.sc.chip)}${chip('技術', r.sc.tech)}<span class="dt-score-more">重點 ›</span>`;
     box.onclick = () => {
       const li = (arr, cls) => arr.length ? arr.map(x => `<li class="${cls}">${x}</li>`).join('') : '<li class="dim">（沒有特別的）</li>';
-      showModal(`<div class="modal-title">🧠 ${mkEsc(stock.stock_name || stock.stock_id)} 智能摘要</div>
+      showModal(`<div class="modal-title">${mkEsc(stock.stock_name || stock.stock_id)} 規則摘要</div>
+        <div class="dim" style="margin:-4px 0 8px;font-size:12px">⚠ 這些規則<b>還沒經過歷史回測</b>，只是把數據整理成「偏多／偏空」，不代表之後會漲或跌。</div>
         <div class="ins-grid">${chip('基本面', r.sc.fund)}${chip('估值', r.sc.val)}${chip('籌碼面', r.sc.chip)}${chip('技術面', r.sc.tech)}</div>
         <div class="ins-sec up">✅ 優勢</div><ul class="ins-ul">${li(r.pro, 'up')}</ul>
         <div class="ins-sec down">⚠ 風險</div><ul class="ins-ul">${li(r.con, 'down')}</ul>
