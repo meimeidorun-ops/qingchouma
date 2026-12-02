@@ -7,7 +7,7 @@
   const card = document.getElementById('dt-card');
   const sum = document.getElementById('dt-sum');
   if (!card || !sum) return;
-  const ids = ['dt-score', 'dt-temp', 'dt-flags', 'dt-insight'];
+  const ids = ['dt-score', 'dt-temp', 'dt-flags', 'dt-turn', 'dt-insight'];
   let open = false;
   try { open = localStorage.getItem('dt_open') === '1'; } catch (e) {}
 
@@ -25,6 +25,8 @@
       if (b) parts.push(`<span class="ds-item"><span class="dim">溫度</span>${b.outerHTML}</span>`);
     }
     if (has('dt-flags')) el('dt-flags').querySelectorAll('.nf').forEach(n => parts.push(n.outerHTML));
+    // 籌碼轉折（chipturn.js，v99）：收合時只放一個小標籤
+    if (has('dt-turn')) { const t = el('dt-turn'); parts.push(`<span class="wl-turn ds-turn ${t.dataset.cls || ''}">${t.dataset.short || ''}</span>`); }
     if (has('dt-insight')) {
       const chips = [...el('dt-insight').querySelectorAll('.ins-chip')].map(c => {
         const lbl = (c.querySelector('i') || {}).textContent || '';

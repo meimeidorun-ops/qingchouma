@@ -724,3 +724,14 @@ body {
 #ix-view { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
 #ix-view::-webkit-scrollbar { display: none; }
 #ix-view .range-btn { flex: none; padding-left: 9px; padding-right: 9px; }
+
+/* ===== 籌碼轉折標記（v99，js/chipturn.js）：外框不填底，避免跟處置紅底標籤混淆；買＝紅、賣＝綠 ===== */
+.wl-turn { margin-left: 6px; font-size: 10px; padding: 0 4px; border-radius: 4px; border: 1px solid currentColor; white-space: nowrap; }
+.wl-turn.up { color: #ff6b66; }
+.wl-turn.down { color: #4ade80; }
+.dt-turn { align-items: center; font-size: 12px; }
+.dt-turn .wl-turn { margin-left: 0; font-size: 12px; padding: 1px 6px; border-radius: 10px; }
+.dt-sum .ds-turn { flex: none; margin-left: 0; font-size: 11px; padding: 1px 5px; border-radius: 999px; }
+.turn-tbl { width: 100%; margin-top: 8px; font-size: 12px; border-collapse: collapse; }
+.turn-tbl td { padding: 3px 4px; border-bottom: 1px solid var(--border); text-align: right; }
+.turn-tbl td:first-child { text-align: left; }
