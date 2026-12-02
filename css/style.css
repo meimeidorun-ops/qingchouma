@@ -712,7 +712,8 @@ body {
 .dt-sum .sc-badge { margin-left: 0; }
 .dt-sum .nf { flex: none; }
 .ds-chip { font-size: 11px; padding: 1px 5px; border-radius: 999px; background: rgba(255,255,255,0.06); border: 1px solid var(--border); margin-right: 2px; }
-.ds-more { margin-left: auto; padding-left: 6px; color: var(--text-dim); }
+.ds-more { margin-left: auto; position: sticky; right: -12px; margin-right: -12px; padding: 0 12px 0 16px; color: var(--text); font-weight: 700;
+  background: linear-gradient(90deg, rgba(7, 11, 20, 0), #0b111d 45%); align-self: stretch; display: flex; align-items: center; }
 .ins-ic.ins-lbl { font-size: 12px; color: var(--text-dim); }
 
 /* ===== 首頁「週MACD」一行提醒 #wk-bar（v94，taiex.js paintWeekHint）＋大盤頁 日／週／月K ===== */
