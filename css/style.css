@@ -735,3 +735,14 @@ body {
 .turn-tbl { width: 100%; margin-top: 8px; font-size: 12px; border-collapse: collapse; }
 .turn-tbl td { padding: 3px 4px; border-bottom: 1px solid var(--border); text-align: right; }
 .turn-tbl td:first-child { text-align: left; }
+
+/* 盤中自選異動（2026-12-02，intramove.js）：漲跌那一行後面的小標籤＋報價時間旁的總覽 */
+.wl-live { display: inline-block; margin-left: 5px; font-size: 10px; line-height: 14px; padding: 0 4px; border-radius: 4px; font-weight: 700; text-shadow: none; vertical-align: 1px; }
+.wl-live.up { color: #fff; background: rgba(255, 77, 94, 0.85); }
+.wl-live.down { color: #04210f; background: rgba(25, 211, 140, 0.85); }
+.wl-live.warn { color: #2a1d00; background: #f5c542; }
+.im-sum { margin-left: 8px; color: #f5c542; font-weight: 700; white-space: nowrap; }
+.im-row { padding: 8px 0; border-bottom: 1px solid var(--border); }
+.im-name { font-weight: 700; margin-bottom: 4px; }
+.im-ev { font-size: 12px; margin: 2px 0; }
+.im-ev .wl-live { margin: 0 4px; }
