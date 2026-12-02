@@ -707,4 +707,4 @@ body {
 .wk-bar::after { content: ' 週K ›'; color: var(--text-dim); }
 #ix-view { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
 #ix-view::-webkit-scrollbar { display: none; }
-#ix-view .range-btn { flex: none; }
+#ix-view .range-btn { flex: none; padding-left: 9px; padding-right: 9px; }
