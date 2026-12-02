@@ -1,4 +1,4 @@
-const CACHE = 'qingchoumaka-v104';
+const CACHE = 'qingchoumaka-v105';
 const ASSETS = [
   './',
   'index.html',
@@ -42,6 +42,19 @@ self.addEventListener('fetch', (e) => {
   // 自己的檔案（HTML/JS/CSS/資料檔）：網路優先，離線才用快取。
   // 資料檔（mk/、wb/）網址後面帶時間參數 → 快取時去掉參數只存一份，不會越存越多。
   const isData = /\/(mk|wb)\//.test(url.pathname);
+  // 2026-12-03 第 9 步載入加速：網址帶 ?v= 的 js/css 內容固定 → 先用快取（瞬間開），背景再上網更新快取。
+  // 不用「只用快取」：部署當下 CDN 可能給到舊檔，背景更新可以在下次開 App 時自動修正。
+  if (!isData && url.searchParams.has('v') && /\.(js|css)$/.test(url.pathname)) {
+    const net = fetch(e.request, { cache: 'no-cache' }).then(res => {
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
+      return res;
+    });
+    e.respondWith(caches.match(e.request).then(cached => {
+      if (cached) { e.waitUntil(net.catch(() => {})); return cached; }
+      return net;
+    }));
+    return;
+  }
   const key = isData ? url.origin + url.pathname : e.request;
   e.respondWith(
     fetch(e.request, { cache: 'no-cache' }).then(res => {

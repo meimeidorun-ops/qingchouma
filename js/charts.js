@@ -21,7 +21,7 @@ function makeChart(container, opts = {}) {
     layout: {
       background: { color: 'transparent' },
       textColor: '#c9d1d9',
-      fontSize: 11,
+      fontSize: 12,
     },
     grid: {
       vertLines: { color: 'rgba(255,255,255,0.05)' },

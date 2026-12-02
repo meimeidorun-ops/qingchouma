@@ -687,7 +687,7 @@ setInterval(() => mkAutoRefresh(false), 20000);
   window.addEventListener('focus', on);
 })();
 paintIndexBar();
-mkAutoRefresh(false);
+setTimeout(() => mkAutoRefresh(false), 2500);  // 2026-12-03 第 9 步：先讓清單報價跑，法人／資券戳記晚一點
 
 // ---------------------------------------------------------------- 上市／上櫃以官方最新資料為準（2026-10-14）
 // FinMind 股票清單裡「上櫃轉上市」的股票新舊兩筆都在（例：矽格、鈺邦、富鼎），marketFor 可能拿到舊的 → 後端被記錯市場。

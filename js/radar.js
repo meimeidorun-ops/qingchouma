@@ -8,7 +8,7 @@ const Radar = { n: Number(localStorage.getItem('rd_n') || 5), steadyOnly: localS
 function branchTypeTag(r) {
   if (!r.t) return '';
   const color = r.t === '隔日沖' ? 'var(--down, #4caf50)' : r.t === '波段' ? 'var(--up, #ef5350)' : 'var(--text-dim, #999)';
-  return ` <span style="font-size:11px;padding:1px 6px;border-radius:8px;border:1px solid ${color};color:${color}" title="大買後 2 天內倒貨率 ${Math.round((r.fr || 0) * 100)}%">${r.t}</span>`;
+  return ` <span style="font-size:12px;padding:1px 6px;border-radius:8px;border:1px solid ${color};color:${color}" title="大買後 2 天內倒貨率 ${Math.round((r.fr || 0) * 100)}%">${r.t}</span>`;
 }
 
 // 「排除隔日沖」按鈕：不改 index.html，直接加在「排除總公司」旁邊

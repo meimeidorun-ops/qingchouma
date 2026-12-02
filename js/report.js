@@ -37,7 +37,7 @@ async function openReport() {
       return stockRow(m.id, m.name, `${d.pct != null ? `<span class="${signClass(d.pct)}">${pctFmt(d.pct)}</span>　` : ''}${m.f.map(x => `<span class="rep-tag t-${x[0]}">${REP_FLAG_ICON[x[0]] || ''}${mkEsc(x[1])}</span>`).join('')}`);
     }).join('');
     for (const s of r.sections) {
-      html += `<div class="section-label">${mkEsc(s.t)}${s.note ? `<span class="dim" style="font-weight:400;font-size:11px">　${mkEsc(s.note)}</span>` : ''}</div>`;
+      html += `<div class="section-label">${mkEsc(s.t)}${s.note ? `<span class="dim" style="font-weight:400;font-size:12px">　${mkEsc(s.note)}</span>` : ''}</div>`;
       html += s.items.map(it => it.id ? stockRow(it.id, it.name, mkEsc(it.txt), it.cls)
         : `<div class="rep-row${it.grp ? ' rep-grp' : ''}"${it.grp ? ` data-grp="${it.grp}"` : ''}><div><b>${mkEsc(it.name)}</b>${it.grp ? ' <span class="dim">›</span>' : ''}</div><div class="rep-sub">${mkEsc(it.txt)}</div></div>`).join('');
     }
