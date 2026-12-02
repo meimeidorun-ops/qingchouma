@@ -113,6 +113,11 @@ function renderKLine(container, priceRows, opts = {}) {
     wickUpColor: UP_COLOR, wickDownColor: DOWN_COLOR,
   }, 0);
   candleSeries.setData(priceRows.map(r => ({ time: r.date, open: r.open, high: r.max, low: r.min, close: r.close })));
+  // 2026-12-03：K 線型態標註（js/kpattern.js 算好傳進來；金色小箭頭＋一個字）
+  const patterns = opts.patterns || [];
+  if (patterns.length && LightweightCharts.createSeriesMarkers && typeof kpMarkers === 'function') {
+    try { LightweightCharts.createSeriesMarkers(candleSeries, kpMarkers(patterns)); } catch (e) { /* 標記失敗不影響 K 線 */ }
+  }
 
   // 2026-11-26：均線可自訂（opts.maList = [{n:天數, color}]，使用者在 K 線「均線」設定）；沒給就 MA5、MA20
   const maList = (opts.maList && opts.maList.length ? opts.maList : [{ n: 5, color: '#f2c744' }, { n: 20, color: '#7aa2f7' }])
@@ -211,7 +216,7 @@ function renderKLine(container, priceRows, opts = {}) {
   if (opts.visibleBars) chart._window = opts.visibleBars;
   showAllBars(chart, priceRows.length);
   if (opts.infoEl) klineInfo(chart, opts.infoEl, priceRows, { maList, instRows, showInst, volUnit: opts.volUnit || '張', intraday, liveLast: opts.liveLast,
-    marginRows: opts.showMargin ? marginRows : [], holdingRows: showHolding ? holdingRows : [], mainRows: opts.showMain ? mainRows : [] });
+    marginRows: opts.showMargin ? marginRows : [], holdingRows: showHolding ? holdingRows : [], mainRows: opts.showMain ? mainRows : [], patterns });
   return chart;
 }
 
@@ -222,6 +227,7 @@ function klineInfo(chart, el, rows, o) {
   const instBy = o.showInst && o.instRows.length ? aggregateInstitutionalByDate(o.instRows, 1000) : null;
   const mgBy = new Map((o.marginRows || []).map(r => [r.date, r]));
   const mainBy = new Map((o.mainRows || []).map(r => [r.date, r.net]));
+  const patBy = new Map((o.patterns || []).map(p => [String(p.time), p.desc]));
   const hold = (o.holdingRows || []).slice().sort((a, b) => a.date < b.date ? -1 : 1);
   const holdAt = d => { let v = null; for (const h of hold) { if (h.date <= d) v = h; else break; } return v; };
   const f = (v, d = 2) => v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -250,7 +256,8 @@ function klineInfo(chart, el, rows, o) {
       (inst != null ? `<span>法人 <b class="${cls(inst)}">${inst > 0 ? '+' : ''}${f(inst, 0)}</b> ${o.volUnit === '億' ? '億' : '張'}</span>` : '') +
       (mainBy.has(r.date) ? `<span>主力 <b class="${cls(mainBy.get(r.date))}">${mainBy.get(r.date) > 0 ? '+' : ''}${f(mainBy.get(r.date), 0)}</b> 張</span>` : '') +
       (() => { const m = mgBy.get(r.date); return m && m.bal != null ? `<span class="kli-mg">融資 ${f(m.bal, 0)} 張${m.chg != null ? `（<b class="${cls(m.chg)}">${m.chg > 0 ? '+' : ''}${f(m.chg, 0)}</b>）` : ''}</span>` : ''; })() +
-      (() => { if (o.intraday || !hold.length) return ''; const h = holdAt(String(r.date)); return h ? `<span class="kli-hold">大戶 ${f(h.percent)}%<span class="dim">（${h.date.slice(5)} 週）</span></span>` : ''; })();
+      (() => { if (o.intraday || !hold.length) return ''; const h = holdAt(String(r.date)); return h ? `<span class="kli-hold">大戶 ${f(h.percent)}%<span class="dim">（${h.date.slice(5)} 週）</span></span>` : ''; })() +
+      (patBy.has(String(r.date)) ? `<span class="kli-pat">型態：${patBy.get(String(r.date))}</span>` : '');
   };
   paint(rows.length - 1);
   chart.subscribeCrosshairMove(p => {

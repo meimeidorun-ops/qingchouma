@@ -12,7 +12,7 @@ let marginRange = 180;
 let klineData = { price: [], inst: [], holding: [], margin: [] };
 let klineOpts = { showInst: true, showBBand: false, indicator: null,
   showMargin: localStorage.getItem('kl_margin') === '1', showHolding: localStorage.getItem('kl_hold') === '1',
-  showMaExtra: false, showMain: localStorage.getItem('kl_main') === '1' };
+  showMaExtra: false, showMain: localStorage.getItem('kl_main') === '1', showPat: localStorage.getItem('kl_pat') === '1' };
 
 // ---- 自訂均線（2026-11-26）：最多 6 條，每條可開關、自訂天數；存 localStorage.kl_ma_cfg ----
 const MA_COLORS = ['#f2c744', '#ff8fab', '#7aa2f7', '#3ee6ff', '#b98cff', '#ff9f43'];
@@ -1119,7 +1119,11 @@ function redrawKline(keepRange = false) {
   let range = null;
   if (keepRange && charts.kline) { try { range = charts.kline.timeScale().getVisibleLogicalRange(); } catch (e) {} }
   container.style.height = `${klineContainerHeight()}px`;
+  // K 線型態（js/kpattern.js）：只有日 K、非 ETF；除權息日還沒載入前先不畫（避免假缺口閃一下）；盤中最後一根不判斷
+  const patOn = klineOpts.showPat && klineInterval === '1d' && typeof kpDetect === 'function' && !(currentStock && /^00/.test(currentStock.stock_id));
+  const pats = patOn && klineData.exd !== undefined ? kpDetect(klineData.price, { skipLast: twMarketOpen(), exd: klineData.exd }) : null;
   charts.kline = renderKLine(container, klineData.price, {
+    patterns: pats || [],
     instRows: klineData.inst,
     holdingRows: klineData.holding,
     marginRows: klineData.margin,
@@ -1147,6 +1151,8 @@ function redrawKline(keepRange = false) {
     const it = maActive().map(m => [m.color, `MA${m.n}`]);
     if (klineOpts.showBBand) it.push(['rgba(242,199,68,0.6)', '布林']);
     if (klineOpts.showMain && klineInterval === '1d') it.push(['rgba(255,143,171,0.85)', (klineData.main || []).length ? '主力（粉＝買超、青＝賣超，近 20 日）' : '主力載入中…']);
+    if (klineOpts.showPat && klineInterval === '1d') it.push(['#ffd166', !patOn ? '型態：ETF 不標' : !pats ? '型態載入中…'
+      : pats.reason ? `型態：${pats.reason}` : `型態${pats.length ? '' : '（近 60 根沒有）'}：缺＝跳空 突＝突破 破＝跌破 吞＝吞噬 背＝價漲量縮・長按看說明・未經回測，不是買賣訊號`]);
     lg.innerHTML = it.map(([c, t]) => `<span><span class="dot" style="background:${c}"></span>${t}</span>`).join('') + '<span class="dim">長按 K 線滑動看當天</span>';
   }
   if (range && charts.kline) {
@@ -1188,6 +1194,11 @@ async function klineLoadLayers(stock, tk) {
     const set = new Set(dates);
     klineData.main = (rows || []).filter(r => set.has(r.date)).map(r => ({ date: r.date, net: r.net }));
   }).catch(() => {}));
+  // K 線型態（2026-12-03）：要知道除權息日（那天的缺口是假的）→ mk/f 分檔的 d
+  if (klineOpts.showPat && klineData.exd === undefined) {
+    if (typeof mkShard === 'function') jobs.push(mkShard(stock.stock_id).then(f => { klineData.exd = ((f && f.d) || []).map(x => x[0]); }).catch(() => { klineData.exd = []; }));
+    else klineData.exd = [];
+  }
   if (!jobs.length) return;
   await Promise.all(jobs);
   if ((tk == null ? currentStock === stock : tabLive('kline', tk, stock)) && klineData.stock === stock.stock_id) redrawKline(true);
@@ -1214,7 +1225,7 @@ async function loadKline(silent = false) {
     const keep = klineData.stock === stock.stock_id ? klineData : {};
     const cutoff = daysAgo(klineRange);
     const win = intraday ? null : drawRows.filter(r => r.date >= cutoff).length;  // 畫面上要顯示幾根（其餘是暖身用）
-    klineData = { price: drawRows, inst: instRows, holding: keep.holding || [], margin: keep.range === klineRange ? (keep.margin || []) : [], main: keep.main || [], stock: stock.stock_id, range: klineRange, win, warm: warmDays() };
+    klineData = { price: drawRows, inst: instRows, holding: keep.holding || [], margin: keep.range === klineRange ? (keep.margin || []) : [], main: keep.main || [], exd: keep.exd, stock: stock.stock_id, range: klineRange, win, warm: warmDays() };
     redrawKline(silent);
     if (!intraday) klineLoadLayers(stock, tk);
 
@@ -1393,17 +1404,18 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   $$('#kline-layers [data-layer]').forEach(btn => {
-    const k0 = { inst: 'showInst', bband: 'showBBand', margin: 'showMargin', hold: 'showHolding', ma: 'showMaExtra', main: 'showMain' }[btn.dataset.layer];
+    const k0 = { inst: 'showInst', bband: 'showBBand', margin: 'showMargin', hold: 'showHolding', ma: 'showMaExtra', main: 'showMain', pat: 'showPat' }[btn.dataset.layer];
     btn.classList.toggle('active', !!klineOpts[k0]);
     btn.addEventListener('click', () => {
-      const key = { inst: 'showInst', bband: 'showBBand', margin: 'showMargin', hold: 'showHolding', ma: 'showMaExtra', main: 'showMain' }[btn.dataset.layer];
+      const key = { inst: 'showInst', bband: 'showBBand', margin: 'showMargin', hold: 'showHolding', ma: 'showMaExtra', main: 'showMain', pat: 'showPat' }[btn.dataset.layer];
       klineOpts[key] = !klineOpts[key];
       btn.classList.toggle('active', klineOpts[key]);
       if (key === 'showMain') localStorage.setItem('kl_main', klineOpts[key] ? '1' : '0');
+      if (key === 'showPat') localStorage.setItem('kl_pat', klineOpts[key] ? '1' : '0');
       if (key === 'showMargin') localStorage.setItem('kl_margin', klineOpts[key] ? '1' : '0');
       if (key === 'showHolding') localStorage.setItem('kl_hold', klineOpts[key] ? '1' : '0');
       redrawKline();
-      if ((key === 'showMargin' || key === 'showHolding' || key === 'showMain') && klineOpts[key] && currentStock && klineInterval === '1d') klineLoadLayers(currentStock, null);
+      if ((key === 'showMargin' || key === 'showHolding' || key === 'showMain' || key === 'showPat') && klineOpts[key] && currentStock && klineInterval === '1d') klineLoadLayers(currentStock, null);
     });
   });
 
