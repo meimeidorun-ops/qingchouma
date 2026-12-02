@@ -1122,7 +1122,11 @@ function redrawKline(keepRange = false) {
   // K 線型態（js/kpattern.js）：只有日 K、非 ETF；除權息日還沒載入前先不畫（避免假缺口閃一下）；盤中最後一根不判斷
   const patOn = klineOpts.showPat && klineInterval === '1d' && typeof kpDetect === 'function' && !(currentStock && /^00/.test(currentStock.stock_id));
   const pats = patOn && klineData.exd !== undefined ? kpDetect(klineData.price, { skipLast: twMarketOpen(), exd: klineData.exd }) : null;
+  // 主力買進均價（2026-12-03，路線圖第 7 步；tab-chips.js mainAvgCost）：跟著「主力」開關
+  const mainOn = klineOpts.showMain && klineInterval === '1d';
+  const mcost = mainOn && typeof mainAvgCost === 'function' && (klineData.main || []).length ? mainAvgCost(klineData.main, currentStock && currentStock.stock_id) : null;
   charts.kline = renderKLine(container, klineData.price, {
+    mainCost: mcost,
     patterns: pats || [],
     instRows: klineData.inst,
     holdingRows: klineData.holding,
@@ -1150,7 +1154,8 @@ function redrawKline(keepRange = false) {
   if (lg) {
     const it = maActive().map(m => [m.color, `MA${m.n}`]);
     if (klineOpts.showBBand) it.push(['rgba(242,199,68,0.6)', '布林']);
-    if (klineOpts.showMain && klineInterval === '1d') it.push(['rgba(255,143,171,0.85)', (klineData.main || []).length ? '主力（粉＝買超、青＝賣超，近 20 日）' : '主力載入中…']);
+    if (klineOpts.showMain && klineInterval === '1d') it.push(['rgba(255,143,171,0.85)', !(klineData.main || []).length ? '主力載入中…'
+      : `主力（粉柱＝買超、青＝賣超，近 20 日${mcost ? `；粉虛線＝近 ${mcost.n} 日前 15 大買超分點買進均價，不是支撐壓力` : ''}）`]);
     if (klineOpts.showPat && klineInterval === '1d') it.push(['#ffd166', !patOn ? '型態：ETF 不標' : !pats ? '型態載入中…'
       : pats.reason ? `型態：${pats.reason}` : `型態${pats.length ? '' : '（近 60 根沒有）'}：缺＝跳空 突＝突破 破＝跌破 吞＝吞噬 背＝價漲量縮・長按看說明・未經回測，不是買賣訊號`]);
     lg.innerHTML = it.map(([c, t]) => `<span><span class="dot" style="background:${c}"></span>${t}</span>`).join('') + '<span class="dim">長按 K 線滑動看當天</span>';
@@ -1192,7 +1197,7 @@ async function klineLoadLayers(stock, tk) {
   // 主力買賣超（近 20 個交易日，分點頁同一份資料；第一次約 6 秒）
   if (klineOpts.showMain && !(klineData.main || []).length && typeof getMainHist === 'function') jobs.push(getMainHist(stock.stock_id).then(rows => {
     const set = new Set(dates);
-    klineData.main = (rows || []).filter(r => set.has(r.date)).map(r => ({ date: r.date, net: r.net }));
+    klineData.main = (rows || []).filter(r => set.has(r.date)).map(r => ({ date: r.date, net: r.net, buy: r.buy, buyCost: r.buyCost }));
   }).catch(() => {}));
   // K 線型態（2026-12-03）：要知道除權息日（那天的缺口是假的）→ mk/f 分檔的 d
   if (klineOpts.showPat && klineData.exd === undefined) {

@@ -405,6 +405,21 @@ async function getMainHist(stockId, latest) {
   }
   return mainHistCache[key];
 }
+// 主力買進均價（2026-12-03，路線圖第 7 步）：近 20 日「前 15 大買超分點」的買進均價，用每天的買超張數加權
+// ＝ Σ(合計買超張 × 富邦平均買超成本) ÷ Σ合計買超張。每天前 15 大是不同分點 → 是「最積極買方的買進價」，不是持股成本。
+// 專家小組定（不要為了好看調參數）：有效天數 <10 不算；盤中不含今天；ETF 不算。只描述，不是支撐壓力、不是買賣訊號。
+const MC_RULE = { minDays: 10 };
+function mainAvgCost(rows, stockId) {
+  if (stockId && /^00/.test(stockId)) return null;
+  const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+  const open = typeof twMarketOpen === 'function' && twMarketOpen();
+  const ok = (rows || []).filter(r => r.buy > 0 && r.buyCost > 0 && !(open && r.date === today));
+  if (ok.length < MC_RULE.minDays) return null;
+  const sb = ok.reduce((a, r) => a + r.buy, 0);
+  if (!(sb > 0)) return null;
+  return { avg: ok.reduce((a, r) => a + r.buy * r.buyCost, 0) / sb, n: ok.length, from: ok[0].date, to: ok[ok.length - 1].date,
+    net: ok.reduce((a, r) => a + (r.net || 0), 0) };
+}
 async function loadMainHist(stock, tk, latest) {
   const box = $('#main-hist');
   if (!box) return;
@@ -416,10 +431,13 @@ async function loadMainHist(stock, tk, latest) {
     const cumRows = rows.map(r => ({ ...r, cum: (cum += r.net) }));
     const sum5 = rows.slice(-5).reduce((a, r) => a + r.net, 0), sum20 = cum;
     const upDays = rows.filter(r => r.net > 0).length;
+    const mc = mainAvgCost(rows, stock.stock_id);
     box.innerHTML = `<div class="section-label">主力買賣超（近 ${rows.length} 日）</div>
       <div class="branch-summary"><span>近 5 日 <b class="${signClass(sum5)}">${sum5 >= 0 ? '+' : ''}${numFmt(sum5)}</b> 張</span>
         <span>近 ${rows.length} 日 <b class="${signClass(sum20)}">${sum20 >= 0 ? '+' : ''}${numFmt(sum20)}</b> 張</span>
-        <span>主力買超 <b>${upDays}</b>／${rows.length} 天</span></div>
+        <span>主力買超 <b>${upDays}</b>／${rows.length} 天</span>
+        ${mc ? `<span>買進均價 <b style="color:#ff8fab">${numFmt(mc.avg, 2)}</b></span>` : ''}</div>
+      ${mc ? `<p class="hint" style="padding:0 16px 6px">買進均價＝近 ${mc.n} 日每天「前 15 大買超分點」的買進均價，依買超張數加權（每天是不同分點，不是持股成本；期間若有除權息，含除權息前的價格）。K 線開「主力」會畫成粉色虛線。只描述，不是支撐壓力、不是買賣訊號。</p>` : ''}
       <div class="chart-container" id="chart-main" style="height:200px"></div>
       <div class="legend-row"><span><span class="dot" style="background:#e6413c"></span>主力淨買</span><span><span class="dot" style="background:#1fa363"></span>主力淨賣</span><span><span class="dot" style="background:#f2c744"></span>累計（右軸）</span></div>
       <details class="mh-more"><summary>每日明細</summary>
