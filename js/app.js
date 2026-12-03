@@ -55,6 +55,27 @@ function saveMa() {
   if (klineInterval === '1d' && need * 1.5 > (klineData.warm || 130)) loadKline(); else redrawKline(true);
 }
 let klineInterval = '1d';
+// 2026-12-03 個股週K／月K（許願池 change；同大盤 taiex.js 的做法）：抓約 5 年日K 用 ixAggregate 彙總。
+// 均線固定 10／26 週、6／12 月；週月指標另外記（kl_ind_w，預設 MACD），不改日K 的指標；週月不疊法人、主力等每日資料。
+const KL_PERIOD = { '1w': { kind: 'w', name: '週', show: 52, ma: [{ n: 10, color: '#f2c744', label: 'MA10週' }, { n: 26, color: '#7aa2f7', label: 'MA26週' }] },
+                    '1M': { kind: 'm', name: '月', show: 36, ma: [{ n: 6, color: '#f2c744', label: 'MA6月' }, { n: 12, color: '#7aa2f7', label: 'MA12月' }] } };
+const klPeriod = () => KL_PERIOD[klineInterval] || null;
+klineOpts.indW = (() => { const v = localStorage.getItem('kl_ind_w'); return v == null ? 'macd' : v; })();
+const klInd = () => klPeriod() ? (klineOpts.indW || null) : klineOpts.indicator;
+// 5 年日K 只放記憶體（每檔約 1,200 根，存手機 localStorage 會很快塞滿），盤中 1 分鐘、盤後 10 分鐘內重用
+const klLongCache = new Map();
+async function klLongDaily(stock) {
+  const c = klLongCache.get(stock.stock_id);
+  if (c && Date.now() - c.t < (twMarketOpen() ? 60e3 : 10 * 60e3)) return c.rows;
+  let rows = null;
+  if (localStorage.getItem('cnyes_off') !== '1') {
+    try { rows = await withTodayBar(stock, await cnyesDaily(stock, 1850)); } catch (e) { console.warn('cnyes long daily failed', e); }
+  }
+  if (!rows || !rows.length) rows = await Api.daily(stock, 1850);
+  klLongCache.set(stock.stock_id, { t: Date.now(), rows });
+  if (klLongCache.size > 6) klLongCache.delete(klLongCache.keys().next().value);
+  return rows;
+}
 let instUnit = 1000; // 1000 = 張, 1 = 股
 let loadedTabs = { rt: false, kline: false, inst: false, margin: false, branch: false, revenue: false, profit: false, holders: false };
 
@@ -1084,6 +1105,7 @@ function klineContainerHeight() {
   const extraPanes = (klineOpts.showInst && !intraday ? 1 : 0) + (klineOpts.indicator ? 1 : 0)
     + (klineOpts.showMargin && !intraday && klineData.margin.length ? 1 : 0) + (klineOpts.showHolding && !intraday && klineData.holding.length ? 1 : 0)
     + (klineOpts.showMain && !intraday && (klineData.main || []).length ? 1 : 0);
+  if (klPeriod()) return 320 + (klInd() ? 85 : 0);
   // 2026-11-26：K 棒主區拉高（原本 260，開兩個副圖後主區只剩一半）
   return 320 + extraPanes * 85;
 }
@@ -1136,6 +1158,21 @@ function redrawKline(keepRange = false) {
   // 主力買進均價（2026-12-03，路線圖第 7 步；tab-chips.js mainAvgCost）：跟著「主力」開關
   const mainOn = klineOpts.showMain && klineInterval === '1d';
   const mcost = mainOn && typeof mainAvgCost === 'function' && (klineData.main || []).length ? mainAvgCost(klineData.main, currentStock && currentStock.stock_id) : null;
+  const per = klPeriod();
+  if (per) {
+    charts.kline = renderKLine(container, klineData.price, { showInst: false, indicator: klInd(), maList: per.ma, visibleBars: per.show,
+      infoEl: $('#kl-info'), liveLast: twMarketOpen() });
+    paintVolumeProfile();
+    const lg = $('#kl-legend');
+    if (lg) {
+      const last = klineData.price[klineData.price.length - 1], md = d => d.slice(5).replace('-', '/');
+      const open = per.kind === 'w' ? (typeof ixWeekClosed === 'function' && !ixWeekClosed(last)) : last.end.slice(0, 7).replace('-', '') === twToday().slice(0, 6);
+      lg.innerHTML = per.ma.map(m => `<span><span class="dot" style="background:${m.color}"></span>${m.label}</span>`).join('') +
+        `<span class="dim">一根＝一${per.name}；最右邊＝${md(last.date)}～${md(last.end)}${open ? `（本${per.name}還沒收完，數字會變）` : ''}；週月K 不疊法人、主力等每日資料；價格未還原除權息</span>`;
+    }
+    if (range && charts.kline) { try { charts.kline.timeScale().setVisibleLogicalRange(range); } catch (e) {} }
+    return;
+  }
   charts.kline = renderKLine(container, klineData.price, {
     mainCost: mcost,
     patterns: pats || [],
@@ -1220,30 +1257,41 @@ async function klineLoadLayers(stock, tk) {
   if ((tk == null ? currentStock === stock : tabLive('kline', tk, stock)) && klineData.stock === stock.stock_id) redrawKline(true);
 }
 
+// 週K／月K 時：藏起每日資料的疊圖（法人、主力、型態、融資、大戶）和自訂均線；指標按鈕亮週月自己的設定
+function klPaintPeriodBar() {
+  const per = !!klPeriod();
+  $$('#kline-layers [data-layer="inst"],#kline-layers [data-layer="main"],#kline-layers [data-layer="pat"],#kline-layers [data-layer="margin"],#kline-layers [data-layer="hold"],#kl-ma-btn')
+    .forEach(b => { b.style.display = per ? 'none' : ''; });
+  const ind = klInd() || '';
+  $$('#kline-layers [data-indicator]').forEach(b => b.classList.toggle('active', (b.dataset.indicator || '') === ind));
+}
+
 async function loadKline(silent = false) {
   const container = $('#chart-kline');
   const stock = currentStock;
   const tk = tabTicket('kline');
   if (!silent || !klineData.price.length) container.innerHTML = '<div class="loading">載入中…</div>';
   try {
-    const intraday = klineInterval !== '1d';
+    const per = klPeriod();
+    const intraday = klineInterval !== '1d' && !per;
     // Daily rows always drive the header (prev-close fallback); intraday bars only draw the chart.
     const [priceRows, instRows, chartRows] = await Promise.all([
       // 2026-11-26：日 K 多抓 130 天，讓 MA60、KD、MACD、RSI、布林在畫面最左邊就已經算好（畫面只顯示選的區間）
-      Api.daily(currentStock, intraday ? 10 : klineRange + warmDays()),
-      intraday ? Promise.resolve([]) : Api.institutional(currentStock.stock_id, klineRange).catch(() => []),
+      // 週K／月K：約 5 年日K（指標用全部算，畫面先顯示最近 52 週／36 個月）
+      per ? klLongDaily(currentStock) : Api.daily(currentStock, intraday ? 10 : klineRange + warmDays()),
+      intraday || per ? Promise.resolve([]) : Api.institutional(currentStock.stock_id, klineRange).catch(() => []),
       intraday ? Backend.kbar(currentStock, klineInterval) : Promise.resolve(null),
     ]);
     if (!tabLive('kline', tk, stock)) return;
     if (!priceRows.length) { container.innerHTML = '<div class="error-msg">查無資料</div>'; return; }
-    const drawRows = chartRows || priceRows;
+    const drawRows = per ? ixAggregate(priceRows, per.kind) : (chartRows || priceRows);
     if (!drawRows.length) { container.innerHTML = '<div class="error-msg">查無分K資料</div>'; return; }
     const keep = klineData.stock === stock.stock_id ? klineData : {};
     const cutoff = daysAgo(klineRange);
-    const win = intraday ? null : drawRows.filter(r => r.date >= cutoff).length;  // 畫面上要顯示幾根（其餘是暖身用）
+    const win = intraday || per ? null : drawRows.filter(r => r.date >= cutoff).length;  // 畫面上要顯示幾根（其餘是暖身用）
     klineData = { price: drawRows, inst: instRows, holding: keep.holding || [], margin: keep.range === klineRange ? (keep.margin || []) : [], main: keep.main || [], exd: keep.exd, stock: stock.stock_id, range: klineRange, win, warm: warmDays() };
     redrawKline(silent);
-    if (!intraday) klineLoadLayers(stock, tk);
+    if (!intraday && !per) klineLoadLayers(stock, tk);
 
     const last = priceRows[priceRows.length - 1];
     const prev = priceRows.length > 1 ? priceRows[priceRows.length - 2] : last;
@@ -1415,6 +1463,7 @@ document.addEventListener('DOMContentLoaded', () => {
       btn.classList.add('active');
       klineInterval = btn.dataset.interval;
       $('#kline-range').style.display = klineInterval === '1d' ? '' : 'none';
+      klPaintPeriodBar();
       loadKline();
     });
   });
@@ -1439,7 +1488,8 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.addEventListener('click', () => {
       $$('#kline-layers [data-indicator]').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
-      klineOpts.indicator = btn.dataset.indicator || null;
+      if (klPeriod()) { klineOpts.indW = btn.dataset.indicator || ''; try { localStorage.setItem('kl_ind_w', klineOpts.indW); } catch (e) {} }
+      else klineOpts.indicator = btn.dataset.indicator || null;
       redrawKline();
     });
   });
