@@ -789,3 +789,13 @@ body {
 .brt-tag.t-b { color: #8fb8ff; border-color: #8fb8ff; }
 .brt-tag.t-m { color: #aab3c2; border-color: #aab3c2; }
 .brt-tag.obs { border-style: dashed; opacity: .8; }
+
+/* 股利頁籤（2026-12-03，divtab.js） */
+.div-goto { margin: 6px 12px 14px; padding: 10px 12px; border-radius: 8px; background: var(--card, rgba(255,255,255,0.04)); color: #7aa2f7; font-size: 13px; cursor: pointer; }
+.div-next { margin: 10px 12px 6px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.03); }
+.div-next.on { border-color: rgba(242,199,68,0.55); }
+.div-next .dn-t { font-size: 12px; color: var(--text-dim); }
+.div-next .dn-v { font-size: 15px; margin-top: 2px; }
+.div-next.on .dn-v b { color: #f2c744; }
+.div-next .dn-s { font-size: 13px; margin-top: 4px; }
+.div-next .dn-h { font-size: 12px; color: var(--text-dim); margin-top: 4px; line-height: 1.4; }

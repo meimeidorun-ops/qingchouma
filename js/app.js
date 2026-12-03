@@ -407,11 +407,12 @@ async function openStock(stock, opts = {}) {
   // reset to first tab (即時)
   $$('.tab-btn').forEach((b, i) => b.classList.toggle('active', i === 0));
   $$('.tab-pane').forEach((p, i) => p.classList.toggle('active', i === 0));
-  loadedTabs = { rt: false, kline: false, inst: false, margin: false, branch: false, revenue: false, profit: false, holders: false, etf: false, news: false };
+  loadedTabs = { rt: false, kline: false, inst: false, margin: false, branch: false, revenue: false, profit: false, div: false, holders: false, etf: false, news: false };
   // ETF：顯示「ETF」頁籤（折溢價、規模、申購贖回），藏起營收／獲利（ETF 沒有）
   const etfStock = /^00/.test(stock.stock_id);
   $$('.tab-btn[data-tab="etf"]').forEach(b => { b.hidden = !etfStock; });
-  $$('.tab-btn[data-tab="revenue"], .tab-btn[data-tab="profit"]').forEach(b => { b.hidden = etfStock; });
+  // 股利頁籤：ETF 的配息已在「ETF」頁籤下方，不重複
+  $$('.tab-btn[data-tab="revenue"], .tab-btn[data-tab="profit"], .tab-btn[data-tab="div"]').forEach(b => { b.hidden = etfStock; });
   rtHandle = null;
 
   stopRtTimer();
@@ -524,7 +525,7 @@ function prefetchStock(stock) {
 // 用箭頭函式包起來：各頁籤的 load 函式在 tab-*.js（比 app.js 晚載入），要到點擊時才去找。
 const TAB_LOADERS = {
   rt: () => loadRealtime(true), kline: () => loadKline(), inst: () => loadInstitutional(), margin: () => loadMargin(),
-  branch: () => loadBranch(), revenue: () => loadRevenue(), profit: () => loadProfit(), holders: () => loadHolders(),
+  branch: () => loadBranch(), revenue: () => loadRevenue(), profit: () => loadProfit(), div: () => loadDivTab(), holders: () => loadHolders(),
   etf: () => loadEtf(), news: () => loadNews(),
 };
 

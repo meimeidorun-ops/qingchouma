@@ -78,6 +78,7 @@ async function loadDividends(stock, boxSel, tabKey, tk) {
         ${list.slice(0, 24).map(r => `<tr><td>${r.period}</td><td>${r.exDate ? r.exDate.slice(2) : '—'}</td><td>${r.cash ? numFmt(r.cash, 3) : '—'}</td><td>${r.stock ? numFmt(r.stock, 2) : '—'}</td><td>${r.payDate ? r.payDate.slice(2) : '—'}</td></tr>`).join('')}
       </tbody></table></div></details>
       <p class="hint" style="padding:2px 16px 14px">資料：FinMind（公開資訊觀測站）。股票股利單位為元（每股面額 10 元，1 元＝配 100 股／張）。</p>`;
+    return list;  // 股利頁籤（divtab.js）拿來算填息
   } catch (e) {
     if (tabLive(tabKey, tk, stock)) box.innerHTML = `<div class="section-label">歷年股利</div><div class="error-msg">載入失敗：${e.message}</div>`;
   }
@@ -86,7 +87,12 @@ async function loadDividends(stock, boxSel, tabKey, tk) {
 async function loadProfit() {
   const container = $('#chart-profit');
   const stock = currentStock, tk = tabTicket('profit');
-  loadDividends(stock, '#div-profit', 'profit', tk);
+  // 2026-12-03：歷年股利搬到獨立的「股利」頁籤（divtab.js），這裡留一行入口
+  const dp = $('#div-profit');
+  if (dp) {
+    dp.innerHTML = '<div class="div-goto" role="button">歷年股利、下次除權息、填息天數 → 看「股利」頁籤 ›</div>';
+    dp.firstChild.onclick = () => { const b = document.querySelector('.tab-btn[data-tab="div"]'); if (b) { b.click(); b.scrollIntoView({ block: 'nearest', inline: 'center' }); } };
+  }
   container.innerHTML = '<div class="loading">載入中…</div>';
   try {
     const rows = await Api.financials(stock.stock_id, 3);
