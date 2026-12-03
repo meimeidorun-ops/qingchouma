@@ -558,8 +558,14 @@ async function renderWatchlist() {
   const box = $('#watchlist');
   if (!list.length) {
     box.innerHTML = `<div class="empty-hint">這個清單還沒有股票<br>搜尋股票後點選 ☆ 即可加入</div>`;
+    box.dataset.sig = '';
     return;
   }
+  // 2026-12-03：清單沒變（例如開 App 後後端同步完又呼叫一次）就不整個重建，避免滑動時整片閃成「載入中」
+  const sig = list.map(s => s.stock_id + ':' + s.stock_name).join(',');
+  const same = box.dataset.sig === sig && box.querySelectorAll('.wl-item').length === list.length;
+  if (!same) {
+  box.dataset.sig = sig;
   box.innerHTML = list.map(s => `
     <div class="wl-item" data-id="${s.stock_id}" data-name="${s.stock_name}">
       <div class="wl-left">
@@ -581,6 +587,7 @@ async function renderWatchlist() {
       openStock({ stock_id: el.dataset.id, stock_name: el.dataset.name });
     });
   });
+  }
   wlRendered = list;
   paintScores(list);
   if (typeof etfPaintWatchTags === 'function') etfPaintWatchTags();
@@ -754,7 +761,8 @@ async function refreshWatchlistQuotes(list = wlList) {
     let quotes = {};
     let failed = false;
     const lbl = $('#wl-updated');
-    if (lbl && !/更新中/.test(lbl.textContent)) lbl.textContent = (lbl.textContent ? lbl.textContent + '　' : '') + '⟳ 更新中';
+    // 2026-12-03：原本在文字後面接「⟳ 更新中」，字變長會換行、整個清單往下跳；改成字變淡，高度不變
+    if (lbl) lbl.classList.add('busy');
     try {
       quotes = await Backend.quoteFresh(list, true);  // 一律抓最新（不用手機裡的暫存）
     } catch (e) {
@@ -777,6 +785,7 @@ async function refreshWatchlistQuotes(list = wlList) {
   } finally {
     if (run === wlRun) {
       wlBusy = false;
+      const lb = $('#wl-updated'); if (lb) lb.classList.remove('busy');
       if (wlAgain) { wlAgain = false; refreshWatchlistQuotes(); }
     }
   }
@@ -853,19 +862,24 @@ function openQuoteLog() {
   $('#ql-close').addEventListener('click', closeModal);
 }
 
+// 2026-12-03：清單右邊報價格只在內容真的變了才換，並把盤中異動標籤（.wl-live）搬到新的那行，
+// 避免每 20 秒整片重畫、標籤消失又出現造成滑動時一閃一閃
+function wlSetQuote(el, html) {
+  if (!el || el._wlh === html) return;
+  const tag = el.querySelector('.wl-live');
+  el.innerHTML = html;
+  el._wlh = html;
+  const ch = tag && el.querySelector('.wl-change');
+  if (ch) ch.appendChild(tag);
+}
+
 async function paintWatchlistQuotes(list, quotes, cachedOnly) {
   paintQuoteTime(quotes);
   const missing = [];
   for (const s of list) {
     const q = quotes[s.stock_id];
     if (q && q.price != null) {
-      const el = $(`#wl-quote-${s.stock_id}`);
-      if (el) {
-        el.innerHTML = `
-          <div class="wl-price">${numFmt(q.price, 2)}</div>
-          <div class="wl-change ${signClass(q.change)}">${q.change >= 0 ? '+' : ''}${numFmt(q.change, 2)} (${pctFmt(q.changePercent)})</div>
-        `;
-      }
+      wlSetQuote($(`#wl-quote-${s.stock_id}`), `<div class="wl-price">${numFmt(q.price, 2)}</div><div class="wl-change ${signClass(q.change)}">${q.change >= 0 ? '+' : ''}${numFmt(q.change, 2)} (${pctFmt(q.changePercent)})</div>`);
       continue;
     }
     missing.push(s.stock_id);
@@ -877,7 +891,7 @@ async function paintWatchlistQuotes(list, quotes, cachedOnly) {
   let noClose = [];
   try { noClose = JSON.parse(localStorage.getItem(noKey) || '[]'); } catch (e) {}
   const ask = missing.filter(id => !noClose.includes(id));
-  for (const id of missing.filter(id => noClose.includes(id))) { const el = $(`#wl-quote-${id}`); if (el) el.innerHTML = `<div class="wl-change flat">無資料</div>`; }
+  for (const id of missing.filter(id => noClose.includes(id))) wlSetQuote($(`#wl-quote-${id}`), `<div class="wl-change flat">無資料</div>`);
   if (ask.length) fillCloses(ask, noKey, noClose);
 }
 
@@ -930,14 +944,11 @@ async function fillCloses(missing, noKey, noClose) {
     const el = $(`#wl-quote-${id}`);
     if (!el) continue;
     const c = closes[id];
-    if (!c || c.close == null) { el.innerHTML = `<div class="wl-change flat">無資料</div>`; continue; }
+    if (!c || c.close == null) { wlSetQuote(el, `<div class="wl-change flat">無資料</div>`); continue; }
     const chg = c.change || 0;
     const prev = c.close - chg;
     const pct = prev ? (chg / prev) * 100 : 0;
-    el.innerHTML = `
-      <div class="wl-price">${numFmt(c.close, 2)}</div>
-      <div class="wl-change ${signClass(chg)}">${chg >= 0 ? '+' : ''}${numFmt(chg, 2)} (${pctFmt(pct)})</div>
-    `;
+    wlSetQuote(el, `<div class="wl-price">${numFmt(c.close, 2)}</div><div class="wl-change ${signClass(chg)}">${chg >= 0 ? '+' : ''}${numFmt(chg, 2)} (${pctFmt(pct)})</div>`);
   }
 }
 
