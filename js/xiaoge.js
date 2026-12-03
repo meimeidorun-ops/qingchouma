@@ -1,0 +1,111 @@
+// 小哥戰法篩選（2026-12-03）← mk/xg.json（Agent xiaoge_screen.py，跟著 market_export 17:30／19:30／21:40 更新）
+// 參考 師父商學院 EP86 權證小哥分享的做法：地板股、處置股、浪子回頭、開布林。全市場普通股、近 20 日均成交值 ≥3,000 萬。
+// 回測統計（xiaoge_screen.py --study）沒過門檻的一律灰色「觀察」；處置股沒有歷史處置名單無法回測。只是篩選條件，不是買賣建議。
+const Xg = { tab: localStorage.getItem('xg_tab') || 'floor', scroll: 0, fromStock: false, data: null };
+const XG_TABS = [['floor', '地板股'], ['punish', '處置股'], ['lz', '浪子回頭'], ['bb', '開布林']];
+const XG_RULES = {
+  floor: '月線乖離（收盤÷20 日均線−1，還原權息）跌破這檔自己過去所有日子的最低 5%（門檻每檔不同，至少要 500 天資料），而且當天成交量 ≥ 前 20 日均量 2 倍；跌停那天不算。影片的出場點是「回到月線附近」。跟「極端行情選股」的跌深 20 日不同：這裡是每檔跟自己比、還要爆量。',
+  punish: '目前處置中的股票（證交所／櫃買公告）。影片做法：只在處置期間找買點，出關後不理；月線往上時看靠近月線（位階 0～5），月線走平時看靠近下軌（位階 ≤−8）；賣在上軌。「狀態」欄是用目前位階和月線方向對照影片規則的結果。',
+  lz: '漲多股（比 60 日低點漲 ≥30%）、月線往上（5 日斜率 ≥1%），今天回到位階 5 以下且還在月線上（位階 0～5）。影片另有「處置後跌 10%」的條件，因為沒有歷史處置資料，這裡沒有用。',
+  bb: '開布林：5 天前的布林帶寬在這檔自己近 120 天最窄的 20%，之後帶寬擴大 ≥30%，今天收盤站上上軌（向上）或跌破下軌（向下）。跟 K 線「型態」的箱型突破不同：這裡看的是布林通道由窄變寬。',
+};
+const XG_POS = '位階＝(收盤−月線)÷(2 倍標準差)×10：上軌 +10、月線 0、下軌 −10。';
+
+function xgPct(x, d = 1) { return x == null ? '—' : pctFmt(x * 100, d); }
+function xgTrend(t) { return { up: '月線往上', flat: '月線走平', dn: '月線往下', mix: '月線不明' }[t] || ''; }
+
+function xgStatLine(st, key, name) {
+  const s = st && st.sigs && st.sigs[key];
+  if (!s || !s['20'] || !s['20'].n) return `<div class="xg-st obs">${name}：還沒有回測資料</div>`;
+  const a = s['20'], b = s['5'] || {};
+  return `<div class="xg-st ${s.ok ? 'ok' : 'obs'}">${s.ok ? '✔ 有統計支持' : '觀察（未通過回測）'}｜${name} ${st.from ? st.from.slice(0, 4) : ''}～ 共 ${a.n.toLocaleString()} 次：買進後 20 日比同流動性股票平均 ${pctFmt(a.ex, 2)}、扣成本 ${pctFmt(a.net, 2)}、勝率 ${a.win}%（t ${a.t}）；5 日 ${pctFmt(b.ex, 2)}。${mkEsc(s.why || '')}</div>`;
+}
+
+function xgRow(r, kind, inWl) {
+  const pct = r.pct == null ? null : r.pct * 100;
+  let sub;
+  if (kind === 'floor' || kind === 'wait') sub = `乖離 <b class="down">${xgPct(r.dev)}</b>／門檻 ${xgPct(r.thr)}｜位階 ${r.pos ?? '—'}｜量 ${r.volx ?? '—'} 倍`;
+  else if (kind === 'punish') sub = `${mkEsc(r.period || '')} ${mkEsc(r.measure || '')}｜位階 ${r.pos ?? '—'}｜${xgTrend(r.trend)}${r.zone ? `<span class="xg-zone">${r.zone}</span>` : ''}`;
+  else if (kind === 'lz') sub = `位階 ${r.pos ?? '—'}｜月線 5 日 ${xgPct(r.slope)}｜比 60 日低點 ${xgPct(r.run, 0)}`;
+  else sub = `位階 ${r.pos ?? '—'}｜量 ${r.volx ?? '—'} 倍｜乖離 ${xgPct(r.dev)}`;
+  return `<div class="xg-row" data-id="${r.id}" data-name="${mkEsc(r.name)}">
+    <div class="xg-l1"><span><b>${mkEsc(r.name)}</b> <span class="dim">${r.id}</span>${inWl ? ' ★' : ''}</span><span class="xg-px">${r.close != null ? r.close.toLocaleString() : '—'} <span class="${signClass(pct)}">${pctFmt(pct)}</span></span></div>
+    <div class="xg-l2">${sub}</div></div>`;
+}
+
+function xgMkt(x) {
+  const m = x.mkt || {}, st = (x.stats || {}).mkt;
+  const h = m.hist || [];
+  const mx = Math.max(5, ...h.map(v => v[1]));
+  const bars = h.map((v, i) => `<rect x="${i}" y="${40 - v[1] / mx * 40}" width="1" height="${v[1] / mx * 40}" fill="var(--accent2, #f5c542)"/>`).join('');
+  let txt = `<div class="xg-mkt-n">今天地板股 <b>${m.n ?? '—'}</b> 檔・到地板等出量 <b>${m.wait ?? '—'}</b> 檔<span class="dim">（股票池 ${m.base ?? '—'} 檔${m.pct != null && m.n > 0 ? `，歷史第 ${m.pct} 百分位` : ''}）</span></div>`;
+  txt += `<svg class="xg-spark" viewBox="0 0 ${Math.max(h.length, 1)} 40" preserveAspectRatio="none">${bars}</svg><div class="xg-spark-ax dim"><span>${h.length ? h[0][0].slice(5) : ''}</span><span>近一年每天地板股家數</span><span>${h.length ? h[h.length - 1][0].slice(5) : ''}</span></div>`;
+  if (st && st['20'] && st['20'].n) txt += `<div class="xg-st obs">觀察｜影片說「地板股很多（好幾頁）時容易反彈」：2019 起地板家數 ≥ 當時歷史 95 分位的日子（每 10 天最多取 1 次，${st['20'].n} 次），之後 20 日加權指數平均 ${pctFmt(st['20'].avg, 2)}（所有日子平均 ${pctFmt(st['20'].base, 2)}）、上漲 ${st['20'].up}%、最差 ${pctFmt(st['20'].worst, 1)}。樣本少、只是描述。</div>`;
+  if (m.top && m.top.length) txt += `<div class="dim xg-top">歷史最多：${m.top.map(t => `${t[0]}（${t[1]}）`).join('、')}</div>`;
+  return `<div class="xg-mkt">${txt}</div>`;
+}
+
+async function openXiaoge(keepScroll) {
+  showScreen('screen-xg');
+  const box = $('#xg-body');
+  if (!keepScroll) box.innerHTML = '<div class="loading">載入中…</div>';
+  let x, day;
+  try { [x, day] = await Promise.all([Mk.load('xg'), Mk.load('day').catch(() => null)]); }
+  catch (e) { box.innerHTML = `<div class="error-msg">還沒有篩選結果（每個交易日 17:30 後產生）：${mkEsc(e.message)}</div>`; return; }
+  Xg.data = x;
+  const wl = new Set(getWatchlist().map(s => s.stock_id));
+  const warn = x.warn || (day && day.date && day.date !== x.date ? `篩選資料是 ${x.date}，最新行情是 ${day.date}（晚上更新後會對齊）` : '');
+  let html = `<div class="xg-head"><div>${x.date}　<span class="dim">更新 ${(x.updated || '').slice(5)}</span></div>${warn ? `<div class="xg-warn">⚠ ${mkEsc(warn)}</div>` : ''}</div>`;
+  html += xgMkt(x);
+  html += `<div class="xg-tabs">${XG_TABS.map(([k, n]) => {
+    const c = k === 'floor' ? (x.floor || []).length : k === 'bb' ? (x.bbu || []).length + (x.bbd || []).length : (x[k] || []).length;
+    return `<button data-k="${k}" class="${Xg.tab === k ? 'on' : ''}">${n}<small>${c}</small></button>`;
+  }).join('')}</div>`;
+  const t = Xg.tab, st = x.stats;
+  html += `<details class="xg-rule"><summary>規則說明</summary><div>${XG_RULES[t]}<br>${XG_POS}</div></details>`;
+  const list = (rows, kind, empty) => rows && rows.length ? rows.map(r => xgRow(r, kind, wl.has(r.id))).join('') : `<div class="empty-hint" style="padding:8px 16px">${empty}</div>`;
+  if (t === 'floor') {
+    html += xgStatLine(st, 'floor', '地板股');
+    html += `<div class="section-label">地板股（乖離破門檻＋爆量）</div>` + list(x.floor, 'floor', '今天沒有符合的股票');
+    html += `<div class="section-label">到地板、還沒爆量<span class="dim" style="font-weight:400;font-size:12px">　乖離已破門檻，量 &lt;2 倍</span></div>` + list(x.wait, 'wait', '沒有');
+  } else if (t === 'punish') {
+    html += `<div class="xg-st obs">觀察（無歷史處置資料，未回測）｜從 2026-12-03 起每天存處置名單，累積夠了再驗證。</div>`;
+    html += `<div class="section-label">處置中（有「狀態」標籤的排前面）</div>` + list(x.punish, 'punish', '目前沒有處置股');
+  } else if (t === 'lz') {
+    html += xgStatLine(st, 'lz', '浪子回頭');
+    html += `<div class="section-label">浪子回頭（漲多、月線往上、回到位階 0～5）</div>` + list(x.lz, 'lz', '今天沒有符合的股票');
+  } else {
+    html += xgStatLine(st, 'bbu', '開布林向上') + xgStatLine(st, 'bbd', '開布林向下');
+    html += `<div class="section-label">開布林向上</div>` + list(x.bbu, 'bb', '今天沒有') + `<div class="section-label">開布林向下</div>` + list(x.bbd, 'bb', '今天沒有');
+  }
+  html += `<div class="branch-note">參考 師父商學院 EP86（權證小哥）分享的選股方式，用收盤後公開資料（還原權息價）每天整理。回測方法：訊號隔天收盤進場、持有 20 天，跟同一天同流動性股票比、扣來回成本 0.47%、分 2017～2020／2021～ 兩段都要成立才算有統計支持；門檻事先定好沒有調整。過去統計不代表未來，篩選結果不是買賣建議。</div>`;
+  box.innerHTML = html;
+  box.querySelectorAll('.xg-tabs button').forEach(b => b.addEventListener('click', () => {
+    Xg.tab = b.dataset.k; localStorage.setItem('xg_tab', Xg.tab); openXiaoge(true);
+  }));
+  const stocks = [...box.querySelectorAll('.xg-row')].map(el => ({ stock_id: el.dataset.id, stock_name: el.dataset.name }));
+  box.querySelectorAll('.xg-row').forEach(el => el.addEventListener('click', () => {
+    navStocks = stocks;
+    const sc = $('#screen-xg .pf-scroll'); Xg.scroll = sc ? sc.scrollTop : 0;
+    Xg.fromStock = true;
+    if (typeof Rank !== 'undefined') Rank.fromRank = false;
+    if (typeof Rep !== 'undefined') Rep.fromStock = Rep.fromRank = false;
+    openStock({ stock_id: el.dataset.id, stock_name: el.dataset.name });
+  }));
+}
+
+// 個股返回 → 回到篩選畫面原本的捲動位置（同 report.js 的做法）
+$('#btn-back').addEventListener('click', async e => {
+  if (!Xg.fromStock) return;
+  e.stopImmediatePropagation();
+  Xg.fromStock = false;
+  stopRtTimer();
+  await openXiaoge(true);
+  const sc = $('#screen-xg .pf-scroll');
+  if (sc) sc.scrollTop = Xg.scroll || 0;
+}, true);
+{
+  const orig = showScreen;
+  showScreen = id => { if (!['screen-detail', 'screen-xg'].includes(id)) Xg.fromStock = false; orig(id); };  // eslint-disable-line no-global-assign
+}
+$('#btn-xg-back').addEventListener('click', () => { Xg.fromStock = false; goHome(); });

@@ -799,3 +799,31 @@ body {
 .div-next.on .dn-v b { color: #f2c744; }
 .div-next .dn-s { font-size: 13px; margin-top: 4px; }
 .div-next .dn-h { font-size: 12px; color: var(--text-dim); margin-top: 4px; line-height: 1.4; }
+
+/* ===== 小哥戰法篩選（2026-12-03，js/xiaoge.js） ===== */
+.xg-head { padding: 8px 16px 4px; font-size: 13px; }
+.xg-warn { color: #f2c744; font-size: 12px; margin-top: 2px; }
+.xg-mkt { margin: 4px 12px 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--glass, rgba(255,255,255,0.03)); }
+.xg-mkt-n { font-size: 14px; line-height: 1.5; }
+.xg-mkt-n b { color: #f2c744; font-size: 16px; }
+.xg-spark { display: block; width: 100%; height: 40px; margin-top: 6px; }
+.xg-spark-ax { display: flex; justify-content: space-between; font-size: 12px; }
+.xg-top { font-size: 12px; margin-top: 4px; line-height: 1.45; }
+.xg-tabs { display: flex; gap: 6px; padding: 4px 12px 6px; }
+.xg-tabs button { flex: 1; min-height: 40px; border: 1px solid var(--border); border-radius: 10px; background: none; color: var(--text); font-size: 14px; padding: 4px 2px; line-height: 1.2; }
+.xg-tabs button small { display: block; font-size: 12px; color: var(--text-dim); }
+.xg-tabs button.on { border-color: #f2c744; color: #f2c744; background: rgba(242,199,68,0.08); }
+.xg-tabs button.on small { color: #f2c744; }
+.xg-rule { margin: 0 16px 4px; font-size: 13px; color: var(--text-dim); }
+.xg-rule summary { cursor: pointer; padding: 4px 0; color: var(--text); }
+.xg-rule div { line-height: 1.55; padding-bottom: 4px; }
+.xg-st { font-size: 12px; line-height: 1.5; margin: 4px 16px; color: var(--text-dim); }
+.xg-st.obs { color: #aab3c2; }
+.xg-st.ok { color: #f2c744; }
+.xg-row { padding: 6px 16px; border-bottom: 1px solid var(--border); cursor: pointer; }
+.xg-row:active { background: rgba(255,255,255,0.05); }
+.xg-l1 { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; line-height: 20px; white-space: nowrap; }
+.xg-l1 > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.xg-px { flex-shrink: 0; }
+.xg-l2 { font-size: 12px; color: var(--text-dim); line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xg-zone { margin-left: 6px; padding: 0 4px; border: 1px solid #f2c744; border-radius: 4px; color: #f2c744; }
