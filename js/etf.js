@@ -37,7 +37,12 @@ async function loadEtf() {
   const stock = currentStock, tk = tabTicket('etf');
   const box = $('#etf-body');
   box.innerHTML = '<div class="loading">載入中…</div>';
-  if (typeof loadDividends === 'function') loadDividends(stock, '#div-etf', 'etf', tk);
+  // 12/04：配息改看「股利」頁籤（下次除息、填息天數、歷年配息），這裡留一行入口
+  const dv = $('#div-etf');
+  if (dv) {
+    dv.innerHTML = '<div class="div-goto" role="button">配息紀錄、下次除息、填息天數 → 看「股利」頁籤 ›</div>';
+    dv.firstChild.onclick = () => { const b = document.querySelector('.tab-btn[data-tab="div"]'); if (b) { b.click(); b.scrollIntoView({ block: 'nearest', inline: 'center' }); } };
+  }
   try {
     const [m, H] = await Promise.all([etfData(), Mk.load('etf_hist').catch(() => null)]);
     if (!tabLive('etf', tk, stock)) return;

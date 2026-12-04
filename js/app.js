@@ -411,8 +411,9 @@ async function openStock(stock, opts = {}) {
   // ETF：顯示「ETF」頁籤（折溢價、規模、申購贖回），藏起營收／獲利（ETF 沒有）
   const etfStock = /^00/.test(stock.stock_id);
   $$('.tab-btn[data-tab="etf"]').forEach(b => { b.hidden = !etfStock; });
-  // 股利頁籤：ETF 的配息已在「ETF」頁籤下方，不重複
-  $$('.tab-btn[data-tab="revenue"], .tab-btn[data-tab="profit"], .tab-btn[data-tab="div"]').forEach(b => { b.hidden = etfStock; });
+  // 股利頁籤：ETF 也顯示（12/04 許願池：下次除息、填息、歷年配息），ETF 頁籤底部只留入口
+  $$('.tab-btn[data-tab="revenue"], .tab-btn[data-tab="profit"]').forEach(b => { b.hidden = etfStock; });
+  $$('.tab-btn[data-tab="div"]').forEach(b => { b.hidden = false; });
   rtHandle = null;
 
   stopRtTimer();

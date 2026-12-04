@@ -64,7 +64,7 @@ async function divPaintNext(stock, list, tk) {
     const lastEx = (list || []).find(x => x.exDate && x.exDate < today);
     box.innerHTML = `<div class="div-next"><div class="dn-t">下次除權息</div>
       <div class="dn-v">還沒公告</div>
-      <div class="dn-h">公司通常在除權息前 2～4 週公告${lastEx ? `；上一次是 ${divDateTxt(lastEx.exDate)}` : ''}</div></div>`;
+      <div class="dn-h">${/^00/.test(stock.stock_id) ? 'ETF 通常在除息前 1～3 週公告' : '公司通常在除權息前 2～4 週公告'}${lastEx ? `；上一次是 ${divDateTxt(lastEx.exDate)}` : ''}</div></div>`;
   }
 }
 
