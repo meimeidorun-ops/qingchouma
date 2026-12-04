@@ -51,12 +51,26 @@ async function finmindGet(dataset, params = {}, { ttlMs = 10 * 60 * 1000, force 
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
   }
 
-  const headers = {};
   const token = getToken();
-  if (token) headers['Authorization'] = `Bearer ${token}`;
 
+  // 2026-12-05（許願池「股利點進去都顯示載入失敗」）：
+  // 舊版把授權碼放 Authorization 標頭 → 瀏覽器要先做跨網域預檢，FinMind 預檢不過，**只要設定過授權碼，每次都連不上**。
+  // 改放網址參數 token=（FinMind v4 支援，不用預檢）；授權碼被拒（400/401/403，常見是過期）或連不上 → 不帶授權碼再試一次。加 15 秒逾時。
+  const get = async withToken => {
+    const u = new URL(url.toString());
+    if (withToken) u.searchParams.set('token', token);
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const tm = ctl ? setTimeout(() => ctl.abort(), 15000) : 0;
+    try { return await fetch(u.toString(), ctl ? { signal: ctl.signal } : {}); }
+    catch (e) { throw new Error(e && e.name === 'AbortError' ? 'FinMind 連線逾時' : 'FinMind 連不上（網路不穩）'); }
+    finally { if (tm) clearTimeout(tm); }
+  };
   try {
-    const res = await fetch(url.toString(), { headers });
+    let res;
+    if (token) {
+      try { res = await get(true); } catch (e) { res = null; }
+      if (!res || [400, 401, 403].includes(res.status)) res = await get(false);
+    } else res = await get(false);
     if (res.status === 402 || res.status === 429) throw new Error('FinMind 本小時額度已用完');
     if (!res.ok) throw new Error(`FinMind HTTP ${res.status}`);
     const json = await res.json();

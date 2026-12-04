@@ -94,7 +94,10 @@ const MkF = {};
 async function mkShard(id) {
   const k = String(id).slice(0, 2);
   if (!MkF[k] || Date.now() - MkF[k].at > 6 * 3600e3) {
-    MkF[k] = { at: Date.now(), p: fetch(`mk/f/${k}.json?t=${Math.floor(Date.now() / 36e5)}`).then(r => r.ok ? r.json() : {}).catch(() => ({})) };
+    // 2026-12-05：抓失敗不快取 6 小時（之前網路斷一下，股利／營收備援整段時間都是空的）
+    const ent = { at: Date.now() };
+    ent.p = fetch(`mk/f/${k}.json?t=${Math.floor(Date.now() / 36e5)}`).then(r => { if (!r.ok) ent.at = 0; return r.ok ? r.json() : {}; }).catch(() => { ent.at = 0; return {}; });
+    MkF[k] = ent;
   }
   return (await MkF[k].p)[id] || null;
 }

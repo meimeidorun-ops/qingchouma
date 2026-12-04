@@ -41,14 +41,17 @@ async function loadDividends(stock, boxSel, tabKey, tk) {
   box.innerHTML = '<div class="section-label">歷年股利</div><div class="loading" style="padding:10px">載入中…</div>';
   try {
     const start = `${new Date().getFullYear() - 8}-01-01`;
-    let rows;
+    let rows, fromMk = false;
     try {
       rows = await finmindGet('TaiwanStockDividend', { data_id: stock.stock_id, start_date: start }, { ttlMs: 7 * 86400e3 });
     } catch (fmErr) {
-      // FinMind 失敗（額度、授權碼）→ 改用電腦做好的除權息紀錄（mk/f，只有權息合計，當作現金股利顯示）
-      const x = typeof mkShard === 'function' ? await mkShard(stock.stock_id) : null;
-      if (!x || !x.d || !x.d.length) throw fmErr;
-      rows = x.d.map(([date, v]) => ({ year: date.slice(0, 4), CashEarningsDistribution: v, CashExDividendTradingDate: date }));
+      // FinMind 失敗（額度、授權碼、逾時）→ 改用電腦做好的除權息紀錄（mk/f，只有權息合計，當作現金股利顯示）
+      console.warn('dividend FinMind failed, using mk/f', fmErr);
+      let x = null;
+      try { x = typeof mkShard === 'function' ? await mkShard(stock.stock_id) : null; } catch (e) { /* 備援也抓不到 */ }
+      if (!x) throw fmErr;
+      fromMk = true;
+      rows = (x.d || []).map(([date, v]) => ({ year: String(date).slice(0, 4), CashEarningsDistribution: v, CashExDividendTradingDate: String(date) }));
     }
     if (!tabLive(tabKey, tk, stock)) return;
     const num = v => Number(v) || 0;
@@ -77,10 +80,15 @@ async function loadDividends(stock, boxSel, tabKey, tk) {
       <details class="mh-more"><summary>每次配息明細</summary><div class="table-wrap"><table class="data-table compact"><thead><tr><th>期別</th><th>除息日</th><th>現金</th><th>股票</th><th>發放日</th></tr></thead><tbody>
         ${list.slice(0, 24).map(r => `<tr><td>${r.period}</td><td>${r.exDate ? r.exDate.slice(2) : '—'}</td><td>${r.cash ? numFmt(r.cash, 3) : '—'}</td><td>${r.stock ? numFmt(r.stock, 2) : '—'}</td><td>${r.payDate ? r.payDate.slice(2) : '—'}</td></tr>`).join('')}
       </tbody></table></div></details>
-      <p class="hint" style="padding:2px 16px 14px">資料：FinMind（公開資訊觀測站）。股票股利單位為元（每股面額 10 元，1 元＝配 100 股／張）。</p>`;
+      <p class="hint" style="padding:2px 16px 14px">${fromMk ? '資料：電腦每天整理的除權息紀錄（FinMind 暫時連不上，現金、股票股利合在一起顯示）。' : '資料：FinMind（公開資訊觀測站）。股票股利單位為元（每股面額 10 元，1 元＝配 100 股／張）。'}</p>`;
     return list;  // 股利頁籤（divtab.js）拿來算填息
   } catch (e) {
-    if (tabLive(tabKey, tk, stock)) box.innerHTML = `<div class="section-label">歷年股利</div><div class="error-msg">載入失敗：${e.message}</div>`;
+    console.warn('loadDividends failed', e);
+    if (tabLive(tabKey, tk, stock)) {
+      box.innerHTML = `<div class="section-label">歷年股利</div><div class="error-msg">載入失敗：${e.message}<br><button type="button" class="btn-small div-retry" style="margin-top:8px;min-height:36px;padding:0 14px">重試</button></div>`;
+      const b = box.querySelector('.div-retry');
+      if (b) b.onclick = () => { if (tabKey === 'div' && typeof loadDivTab === 'function') loadDivTab(); else loadDividends(stock, boxSel, tabKey, tabTicket(tabKey)); };
+    }
   }
 }
 
