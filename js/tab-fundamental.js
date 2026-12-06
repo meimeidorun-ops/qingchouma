@@ -60,6 +60,7 @@ async function loadDividends(stock, boxSel, tabKey, tk) {
       cash: num(r.CashEarningsDistribution) + num(r.CashStatutorySurplus),
       stock: num(r.StockEarningsDistribution) + num(r.StockStatutorySurplus),
       exDate: r.CashExDividendTradingDate || r.StockExDividendTradingDate || '',
+      sExDate: r.StockExDividendTradingDate || r.CashExDividendTradingDate || '',
       payDate: r.CashDividendPaymentDate || '',
     })).filter(r => r.cash || r.stock).sort((a, b) => (a.exDate || a.period) < (b.exDate || b.period) ? 1 : -1);
     if (!list.length) { box.innerHTML = '<div class="section-label">歷年股利</div><div class="empty-hint" style="padding:12px">查無配息紀錄</div>'; return; }
@@ -70,9 +71,12 @@ async function loadDividends(stock, boxSel, tabKey, tk) {
     const price = parseFloat(priceTxt.replace(/,/g, ''));
     const lastYear = new Date(Date.now() - 365 * 86400e3).toISOString().slice(0, 10);
     const ttm = list.filter(r => r.exDate && r.exDate >= lastYear).reduce((a, r) => a + r.cash, 0);
+    // 含股票股利（2026-12-06）：股票股利 1 元＝每股配 0.1 股，以目前股價換算＝股價×股利÷10 → 殖利率另加「股票股利÷10」（假設填權）
+    const ttmStock = fromMk ? 0 : list.filter(r => r.sExDate && r.sExDate >= lastYear).reduce((a, r) => a + r.stock, 0);
+    const totYield = price > 0 && ttmStock > 0 ? ttm / price * 100 + ttmStock * 10 : null;
     const years = [...byYear.entries()].sort((a, b) => a[0] < b[0] ? 1 : -1).slice(0, 8);
     box.innerHTML = `<div class="section-label">歷年股利</div>
-      <div class="branch-summary"><span>近一年現金股利 <b>${numFmt(ttm, 2)}</b> 元</span>${price > 0 && ttm ? `<span>以目前股價殖利率 <b>${(ttm / price * 100).toFixed(2)}%</b></span>` : ''}
+      <div class="branch-summary"><span>近一年現金股利 <b>${numFmt(ttm, 2)}</b> 元</span>${price > 0 && ttm ? `<span>以目前股價殖利率 <b>${(ttm / price * 100).toFixed(2)}%</b></span>` : ''}${totYield != null ? `<span>含股票股利 <b>${totYield.toFixed(2)}%</b></span>` : ''}
         <span>連續配息 <b>${(() => { let n = 0; const ys = [...byYear.keys()].filter(y => /^\d{4}$/.test(y)).sort().reverse(); for (let i = 0; i < ys.length; i++) { if (byYear.get(ys[i]).cash > 0 && (i === 0 || Number(ys[i - 1]) - Number(ys[i]) === 1)) n++; else break; } return n; })()}</b> 年</span></div>
       <div class="table-wrap"><table class="data-table compact"><thead><tr><th>年度（除息年）</th><th>現金股利</th><th>股票股利</th><th>次數</th></tr></thead><tbody>
         ${years.map(([y, v]) => `<tr><td>${y}</td><td>${numFmt(v.cash, 2)}</td><td>${v.stock ? numFmt(v.stock, 2) : '—'}</td><td>${v.n}</td></tr>`).join('')}
@@ -80,7 +84,7 @@ async function loadDividends(stock, boxSel, tabKey, tk) {
       <details class="mh-more"><summary>每次配息明細</summary><div class="table-wrap"><table class="data-table compact"><thead><tr><th>期別</th><th>除息日</th><th>現金</th><th>股票</th><th>發放日</th></tr></thead><tbody>
         ${list.slice(0, 24).map(r => `<tr><td>${r.period}</td><td>${r.exDate ? r.exDate.slice(2) : '—'}</td><td>${r.cash ? numFmt(r.cash, 3) : '—'}</td><td>${r.stock ? numFmt(r.stock, 2) : '—'}</td><td>${r.payDate ? r.payDate.slice(2) : '—'}</td></tr>`).join('')}
       </tbody></table></div></details>
-      <p class="hint" style="padding:2px 16px 14px">${fromMk ? '資料：電腦每天整理的除權息紀錄（FinMind 暫時連不上，現金、股票股利合在一起顯示）。' : '資料：FinMind（公開資訊觀測站）。股票股利單位為元（每股面額 10 元，1 元＝配 100 股／張）。'}</p>`;
+      <p class="hint" style="padding:2px 16px 14px">${fromMk ? '資料：電腦每天整理的除權息紀錄（FinMind 暫時連不上，現金、股票股利合在一起顯示）。' : '資料：FinMind（公開資訊觀測站）。股票股利單位為元（每股面額 10 元，1 元＝配 100 股／張）。'}${totYield != null ? `<br>含股票股利＝現金殖利率＋近一年股票股利 ${numFmt(ttmStock, 2)} 元÷10（每股配 ${numFmt(ttmStock / 10, 3)} 股，以目前股價約值 ${numFmt(ttmStock / 10 * price, 2)} 元）。除權當天股價會往下調，要填權才真的賺到。` : ''}</p>`;
     return list;  // 股利頁籤（divtab.js）拿來算填息
   } catch (e) {
     console.warn('loadDividends failed', e);
