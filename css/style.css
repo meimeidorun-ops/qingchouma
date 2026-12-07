@@ -803,6 +803,8 @@ body {
 /* ===== 小哥戰法篩選（2026-12-03，js/xiaoge.js） ===== */
 .xg-head { padding: 8px 16px 4px; font-size: 13px; }
 .xg-warn { color: #f2c744; font-size: 12px; margin-top: 2px; }
+.xg-live { font-size: 12px; margin-top: 2px; }
+.xg-live:empty { display: none; }
 .xg-mkt { margin: 4px 12px 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--glass, rgba(255,255,255,0.03)); }
 .xg-mkt-n { font-size: 14px; line-height: 1.5; }
 .xg-mkt-n b { color: #f2c744; font-size: 16px; }

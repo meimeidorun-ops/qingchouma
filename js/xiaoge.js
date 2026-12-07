@@ -55,7 +55,7 @@ async function openXiaoge(keepScroll) {
   Xg.data = x;
   const wl = new Set(getWatchlist().map(s => s.stock_id));
   const warn = x.warn || (day && day.date && day.date !== x.date ? `篩選資料是 ${x.date}，最新行情是 ${day.date}（晚上更新後會對齊）` : '');
-  let html = `<div class="xg-head"><div>${x.date}　<span class="dim">更新 ${(x.updated || '').slice(5)}</span></div>${warn ? `<div class="xg-warn">⚠ ${mkEsc(warn)}</div>` : ''}</div>`;
+  let html = `<div class="xg-head"><div>${x.date}　<span class="dim">更新 ${(x.updated || '').slice(5)}</span></div>${warn ? `<div class="xg-warn">⚠ ${mkEsc(warn)}</div>` : ''}<div class="xg-live dim" id="xg-live"></div></div>`;
   html += xgMkt(x);
   html += `<div class="xg-tabs">${XG_TABS.map(([k, n]) => {
     const c = k === 'floor' ? (x.floor || []).length : k === 'bb' ? (x.bbu || []).length + (x.bbd || []).length : (x[k] || []).length;
@@ -92,7 +92,47 @@ async function openXiaoge(keepScroll) {
     if (typeof Rep !== 'undefined') Rep.fromStock = Rep.fromRank = false;
     openStock({ stock_id: el.dataset.id, stock_name: el.dataset.name });
   }));
+  xgLive(box, x);
 }
+
+// 2026-12-07（許願池「小哥戰法資料沒有即時」）：清單價格原本是 xg.json 的收盤價（前一個交易日）。
+// 改成用鉅亨報價（Backend.quote，自選清單同一條路）蓋上「比篩選日新」的價格；盤中每 20 秒更新。
+// 篩選條件（乖離、位階、量）仍是篩選日收盤算的，畫面有寫。只問目前分頁的股票（最多約 35 檔）。
+async function xgLive(box, x) {
+  const el = box.querySelector('#xg-live');
+  const rows = [...box.querySelectorAll('.xg-row')];
+  if (!el || !rows.length) return;
+  const base = (x.date || '').replace(/-/g, '');
+  const stocks = [...new Set(rows.map(r => r.dataset.id))].map(id => ({ stock_id: id }));
+  let q;
+  try { q = await Backend.quote(stocks); } catch (e) {
+    if (twMarketOpen() && el.isConnected) el.textContent = `即時報價暫時抓不到，下面是 ${(x.date || '').slice(5)} 收盤價`;
+    return;
+  }
+  if (!el.isConnected) return;
+  let n = 0, last = '', day = '';
+  rows.forEach(r => {
+    const v = q && q[r.dataset.id];
+    const vd = v && v.date ? String(v.date).replace(/-/g, '') : '';
+    if (!v || v.price == null || !vd || vd <= base) return;
+    const pct = v.changePercent != null ? +v.changePercent : (v.prevClose ? (v.price / v.prevClose - 1) * 100 : null);
+    const px = r.querySelector('.xg-px');
+    if (px) px.innerHTML = `${(+v.price).toLocaleString()} <span class="${signClass(pct)}">${pctFmt(pct)}</span>`;
+    n++;
+    if (vd + (v.time || '') > day + last) { day = vd; last = v.time || ''; }
+  });
+  if (!n) { el.textContent = twMarketOpen() ? `即時報價暫時抓不到，下面是 ${(x.date || '').slice(5)} 收盤價` : ''; return; }
+  const md = `${day.slice(4, 6)}/${day.slice(6, 8)}`;
+  el.textContent = `價格：${twMarketOpen() ? '即時' : '收盤'} ${md} ${last.slice(0, 5)}（${n}/${rows.length} 檔${twMarketOpen() ? '，每 20 秒更新' : ''}）｜篩選條件是 ${(x.date || '').slice(5)} 收盤算的`;
+}
+setInterval(() => {
+  const s = $('#screen-xg');
+  if (!document.hidden && Xg.data && s && s.classList.contains('active') && twMarketOpen()) xgLive($('#xg-body'), Xg.data);
+}, 20000);
+document.addEventListener('visibilitychange', () => {
+  const s = $('#screen-xg');
+  if (!document.hidden && Xg.data && s && s.classList.contains('active')) xgLive($('#xg-body'), Xg.data);
+});
 
 // 個股返回 → 回到篩選畫面原本的捲動位置（同 report.js 的做法）
 $('#btn-back').addEventListener('click', async e => {
