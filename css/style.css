@@ -827,3 +827,5 @@ body {
 .xg-px { flex-shrink: 0; }
 .xg-l2 { font-size: 12px; color: var(--text-dim); line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .xg-zone { margin-left: 6px; padding: 0 4px; border: 1px solid #f2c744; border-radius: 4px; color: #f2c744; }
+/* 財報狗連結（2026-12-07） */
+.sdog-link{display:block;text-align:right;font-size:13px;color:#7aa2f7;text-decoration:none;padding:2px 2px 6px;}
