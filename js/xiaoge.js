@@ -103,10 +103,11 @@ async function xgLive(box, x) {
   const rows = [...box.querySelectorAll('.xg-row')];
   if (!el || !rows.length) return;
   const base = (x.date || '').replace(/-/g, '');
+  const xd = (x.date || '').slice(5).replace('-', '/');
   const stocks = [...new Set(rows.map(r => r.dataset.id))].map(id => ({ stock_id: id }));
   let q;
   try { q = await Backend.quote(stocks); } catch (e) {
-    if (twMarketOpen() && el.isConnected) el.textContent = `即時報價暫時抓不到，下面是 ${(x.date || '').slice(5)} 收盤價`;
+    if (twMarketOpen() && el.isConnected) el.textContent = `即時報價暫時抓不到，下面是 ${xd} 收盤價`;
     return;
   }
   if (!el.isConnected) return;
@@ -121,9 +122,9 @@ async function xgLive(box, x) {
     n++;
     if (vd + (v.time || '') > day + last) { day = vd; last = v.time || ''; }
   });
-  if (!n) { el.textContent = twMarketOpen() ? `即時報價暫時抓不到，下面是 ${(x.date || '').slice(5)} 收盤價` : ''; return; }
+  if (!n) { el.textContent = twMarketOpen() ? `即時報價暫時抓不到，下面是 ${xd} 收盤價` : ''; return; }
   const md = `${day.slice(4, 6)}/${day.slice(6, 8)}`;
-  el.textContent = `價格：${twMarketOpen() ? '即時' : '收盤'} ${md} ${last.slice(0, 5)}（${n}/${rows.length} 檔${twMarketOpen() ? '，每 20 秒更新' : ''}）｜篩選條件是 ${(x.date || '').slice(5)} 收盤算的`;
+  el.textContent = `價格：${twMarketOpen() ? '即時' : '收盤'} ${md} ${last.slice(0, 5)}（${n}/${rows.length} 檔${twMarketOpen() ? '，每 20 秒更新' : ''}）｜篩選條件是 ${xd} 收盤算的`;
 }
 setInterval(() => {
   const s = $('#screen-xg');
