@@ -829,3 +829,7 @@ body {
 .xg-zone { margin-left: 6px; padding: 0 4px; border: 1px solid #f2c744; border-radius: 4px; color: #f2c744; }
 /* 財報狗連結（2026-12-07） */
 .sdog-link{display:block;text-align:right;font-size:13px;color:#7aa2f7;text-decoration:none;padding:2px 2px 6px;}
+/* 財經重點新聞（2026-12-07） */
+.fn-seg{display:flex;gap:6px;padding:8px 12px;overflow-x:auto}.fn-seg button{flex:0 0 auto;padding:6px 12px;border-radius:14px;border:1px solid var(--border,#334);background:none;color:var(--text);font-size:14px}.fn-seg button.on{background:#7aa2f7;color:#0b1020;border-color:#7aa2f7}
+.fn-item{padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.06)}.fn-title{display:block;color:var(--text);text-decoration:none;font-size:15px;line-height:1.4}.fn-star{color:#f2c744;margin-right:4px}.fn-sum{font-size:13px;color:#aab3c2;margin-top:3px;line-height:1.4}
+.fn-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:#8a93a6;margin-top:4px}.fn-code{font-size:12px;padding:1px 6px;border-radius:4px;border:1px solid #7aa2f7;background:none;color:#7aa2f7}.fn-code.mine{border-color:#f2c744;color:#f2c744}.fn-foot{padding:10px 12px 24px;font-size:12px}

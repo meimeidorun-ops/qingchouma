@@ -3,7 +3,7 @@
 // 極端行情選股（screen-panic）、操作計畫（screen-portfolio）。只切回原畫面、不重新載入，清單和捲動位置都保留。
 // 本檔要在其他攔 #btn-back 的檔案之後載入：它們先處理、處理了就 stopImmediatePropagation，輪不到這裡。
 const BackNav = { from: null, scroll: 0 };
-const BACKNAV_SCREENS = ['screen-panic', 'screen-portfolio'];
+const BACKNAV_SCREENS = ['screen-panic', 'screen-portfolio', 'screen-fn'];  // screen-fn＝財經重點新聞（12/07）
 
 {
   const origOpen = openStock;
