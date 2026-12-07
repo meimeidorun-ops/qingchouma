@@ -120,6 +120,24 @@ function pfAdviceFor(stockId) {
   return a.actions.filter(x => x.stock_id === stockId);
 }
 
+// ---- 多帳戶（2026-12-07，許願池 change「記錄不同帳戶的持股、成本和即時損益」）----
+// 不改後端：帳戶名存在每筆紀錄「理由」最前面的標記【帳戶:名稱】（賣出、部分賣出都會保留；note 欄賣出時會被覆蓋所以不用它）。
+const PF_ACCT_RE = /^【帳戶:([^】]{1,20})】\s*/;
+const PF_NO_ACCT = '未分帳戶';
+function pfAcct(l) { const m = PF_ACCT_RE.exec((l && l.reason) || ''); return m ? m[1] : ''; }
+function pfReasonText(l) { return String((l && l.reason) || '').replace(PF_ACCT_RE, ''); }
+function pfWithAcct(reason, acct) {
+  const r = String(reason || '').replace(PF_ACCT_RE, '');
+  acct = String(acct || '').replace(/[【】:\s]/g, '').slice(0, 20);
+  return acct ? `【帳戶:${acct}】${r}` : r;
+}
+function pfAcctList() { return [...new Set(Portfolio.lots.map(pfAcct).filter(Boolean))]; }
+function pfAcctLast() { try { return localStorage.getItem('pf_acct_last') || ''; } catch (e) { return ''; } }
+function pfAcctField(value) {
+  return `${pfField('pf-f-acct', '帳戶（例如：永豐、元大、太太的；不填＝未分帳戶）', 'list="pf-acct-dl" autocomplete="off" maxlength="20"', value)}
+    <datalist id="pf-acct-dl">${pfAcctList().map(a => `<option value="${pfEsc(a)}">`).join('')}</datalist>`;
+}
+
 function renderPortfolio() {
   const open = Portfolio.openLots();
   const closed = Portfolio.closedLots();
@@ -188,7 +206,10 @@ function renderPortfolio() {
   if (Portfolio.view === 'open') {
     if (!open.length) { listBox.innerHTML = `<div class="empty-hint">還沒有持股紀錄<br>按右上角「＋」新增一筆買進</div>`; return; }
     const sorted = [...open].sort((x, y) => (x.strategy === y.strategy ? 0 : x.strategy === 'plan' ? -1 : 1));
-    listBox.innerHTML = sorted.map(l => {
+    // 有分帳戶時：依帳戶分組，每組上面一行小計（成本、市值、未實現損益）；沒有任何帳戶標記時維持原樣
+    const accts = pfAcctList();
+    const groups = accts.length ? [...accts, PF_NO_ACCT].map(a => [a, sorted.filter(l => (pfAcct(l) || PF_NO_ACCT) === a)]).filter(g => g[1].length) : [['', sorted]];
+    const lotHtml = l => {
       const st = pfLotStatus(l);
       const adv = pfAdviceFor(l.stock_id).map(x => ['bad', x.label || x.type]);
       const chips = [...adv, ...st.chips].map(c => `<span class="pf-chip ${c[0]}">${pfEsc(c[1])}</span>`).join('');
@@ -203,6 +224,14 @@ function renderPortfolio() {
           <div class="wl-change ${signClass(st.pnl)}">${st.pnl != null ? `${st.pnl >= 0 ? '+' : ''}${numFmt(st.pnl)}（${pctFmt(st.pnlPct, 1)}）` : ''}</div>
         </div>
       </div>`;
+    };
+    listBox.innerHTML = groups.map(([name, lots]) => {
+      if (!name) return lots.map(lotHtml).join('');
+      let gc = 0, gm = 0, miss = 0;
+      lots.forEach(l => { const st = pfLotStatus(l); gc += l.buy_price * l.shares; if (st.price != null) gm += st.price * l.shares; else { gm += l.buy_price * l.shares; miss++; } });
+      const gp = gm - gc, gpct = gc ? (gm / gc - 1) * 100 : 0;
+      return `<div class="pf-acct-head"><div><b>${pfEsc(name)}</b><span class="hint">　${new Set(lots.map(l => l.stock_id)).size} 檔・成本 ${numFmt(gc)}・市值 ${numFmt(gm)}${miss ? `（${miss} 筆缺報價用成本算）` : ''}</span></div>
+        <div class="${signClass(gp)}">${gp >= 0 ? '+' : ''}${numFmt(gp)}（${pctFmt(gpct, 1)}）</div></div>` + lots.map(lotHtml).join('');
     }).join('');
   } else {
     if (!closed.length) { listBox.innerHTML = `<div class="empty-hint">還沒有賣出紀錄</div>`; return; }
@@ -212,7 +241,7 @@ function renderPortfolio() {
       return `<div class="wl-item pf-item" data-id="${l.id}">
         <div class="wl-left">
           <div class="wl-name">${pfEsc(l.stock_name || l.stock_id)} <span class="pf-tag ${l.strategy}">${l.strategy === 'plan' ? '短線' : '長期'}</span></div>
-          <div class="wl-code">${l.buy_date} → ${l.sell_date}　${numFmt(l.shares)} 股</div>
+          <div class="wl-code">${l.buy_date} → ${l.sell_date}　${numFmt(l.shares)} 股${pfAcct(l) ? `　${pfEsc(pfAcct(l))}` : ''}</div>
         </div>
         <div class="wl-right">
           <div class="wl-price">${numFmt(l.buy_price, 2)} → ${numFmt(l.sell_price, 2)}</div>
@@ -257,6 +286,7 @@ async function pfAddForm(prefill = {}) {
       <div>${pfField('pf-f-price', '成交價', 'type="number" inputmode="decimal" step="0.01"')}</div>
     </div>
     ${pfField('pf-f-date', '買進日期', 'type="date"', pfToday())}
+    ${pfAcctField(prefill.acct != null ? prefill.acct : pfAcctLast())}
     <label class="pf-label">類型</label>
     <div class="range-bar" id="pf-f-type" style="padding:0 0 8px">
       <button class="range-btn ${prefill.strategy === 'long' ? '' : 'active'}" data-v="plan">短線計畫</button>
@@ -285,6 +315,7 @@ async function pfAddForm(prefill = {}) {
     const hit = resolve();
     const shares = Number($('#pf-f-shares').value);
     const price = Number($('#pf-f-price').value);
+    const acct = $('#pf-f-acct').value.trim();
     const reason = $('#pf-f-reason').value.trim();
     if (!hit) return ($('#pf-f-msg').textContent = '請輸入正確的股票代號');
     if (!(shares > 0) || !(price > 0)) return ($('#pf-f-msg').textContent = '股數和成交價都要填');
@@ -293,8 +324,9 @@ async function pfAddForm(prefill = {}) {
     try {
       await Portfolio.api({ action: 'lotAdd', lot: {
         stock_id: hit.stock_id, stock_name: hit.stock_name, market: marketFor(hit.stock_id),
-        shares, buy_price: price, buy_date: $('#pf-f-date').value || pfToday(), strategy: type, reason,
+        shares, buy_price: price, buy_date: $('#pf-f-date').value || pfToday(), strategy: type, reason: pfWithAcct(reason, acct),
       } });
+      try { localStorage.setItem('pf_acct_last', acct); } catch (e) { /* ignore */ }
       closeModal();
       openPortfolio();
     } catch (e) { $('#pf-f-msg').textContent = `儲存失敗：${e.message}`; }
@@ -306,16 +338,33 @@ function pfLotMenu(id) {
   if (!l) return;
   const adv = pfAdviceFor(l.stock_id);
   showModal(`<div class="modal-title">${pfEsc(l.stock_name)} ${l.stock_id}　${numFmt(l.shares)} 股 @ ${numFmt(l.buy_price, 2)}</div>
-    ${l.reason ? `<p class="hint">理由：${pfEsc(l.reason)}</p>` : ''}
+    <p class="hint">帳戶：${pfEsc(pfAcct(l) || PF_NO_ACCT)}</p>
+    ${pfReasonText(l) ? `<p class="hint">理由：${pfEsc(pfReasonText(l))}</p>` : ''}
     ${adv.map(x => `<p class="hint"><b>${pfEsc(x.label || x.type)}</b>：${pfEsc(x.reason || '')}</p>`).join('')}
     <button class="modal-btn" id="pf-m-chart">看走勢</button>
     ${l.status === 'open' ? `<button class="modal-btn" id="pf-m-sell">賣出</button>
     <button class="modal-btn" id="pf-m-add">加碼 / 補第二批</button>` : ''}
+    <button class="modal-btn" id="pf-m-acct">改帳戶</button>
     <button class="modal-btn danger" id="pf-m-del">刪除這筆紀錄（輸入錯誤時用）</button>
     <button class="modal-btn" id="pf-m-cancel" style="text-align:center">取消</button>`);
   $('#pf-m-cancel').addEventListener('click', closeModal);
   $('#pf-m-chart').addEventListener('click', () => { closeModal(); openStock({ stock_id: l.stock_id, stock_name: l.stock_name }); });
-  if ($('#pf-m-add')) $('#pf-m-add').addEventListener('click', () => pfAddForm({ stock_id: l.stock_id, strategy: l.strategy }));
+  if ($('#pf-m-add')) $('#pf-m-add').addEventListener('click', () => pfAddForm({ stock_id: l.stock_id, strategy: l.strategy, acct: pfAcct(l) }));
+  $('#pf-m-acct').addEventListener('click', () => {
+    showModal(`<div class="modal-title">${pfEsc(l.stock_name)} ${l.stock_id} 放到哪個帳戶？</div>
+      ${pfAcctField(pfAcct(l))}
+      <p class="hint" id="pf-a-msg">只改這一筆紀錄；清空＝未分帳戶。</p>
+      <button class="modal-btn" id="pf-a-save" style="text-align:center">儲存</button>
+      <button class="modal-btn" id="pf-a-cancel" style="text-align:center">取消</button>`);
+    $('#pf-a-cancel').addEventListener('click', closeModal);
+    $('#pf-a-save').addEventListener('click', async () => {
+      $('#pf-a-msg').textContent = '儲存中…';
+      try {
+        await Portfolio.api({ action: 'lotUpdate', id: l.id, fields: { reason: pfWithAcct(l.reason, $('#pf-f-acct').value.trim()) } });
+        closeModal(); openPortfolio();
+      } catch (e) { $('#pf-a-msg').textContent = `儲存失敗：${e.message}`; }
+    });
+  });
   if ($('#pf-m-sell')) $('#pf-m-sell').addEventListener('click', () => pfSellForm(l));
   $('#pf-m-del').addEventListener('click', () => {
     showModal(`<div class="modal-title">確定刪除 ${pfEsc(l.stock_name)} 這筆紀錄？</div>
