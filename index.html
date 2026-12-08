@@ -14,7 +14,7 @@
 <script>
 // 版本號：每次改前端跟 sw.js 的 CACHE 一起 +1。所有 js/css 網址都帶這個版本，
 // 剛部署完 CDN 還沒全部換新時，才不會載到「新舊混在一起」的檔案（2026-10-13 發生過：新 radar.js 配舊 app.js → 載入失敗）。
-window.APP_V = '120';
+window.APP_V = '121';
 document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 </script>
 </head>
@@ -39,6 +39,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
     <div class="mkt-card collapsed" id="mkt-card">
       <div class="idx-bar" id="idx-bar" hidden></div>
       <div class="wk-bar mc-keep" id="wk-bar" hidden></div>
+      <div class="wk-bar xg-bar mc-keep" id="xg-bar" hidden></div>
       <div class="temp-bar" id="temp-bar" hidden></div>
       <div class="glb-bar" id="glb-bar" hidden></div>
       <div class="rep-bar" id="rep-bar" hidden></div>

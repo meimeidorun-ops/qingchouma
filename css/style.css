@@ -837,3 +837,10 @@ body {
 .fn-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:#8a93a6;margin-top:4px}.fn-code{font-size:12px;padding:1px 6px;border-radius:4px;border:1px solid #7aa2f7;background:none;color:#7aa2f7}.fn-code.mine{border-color:#f2c744;color:#f2c744}.fn-foot{padding:10px 12px 24px;font-size:12px}
 /* 操作計畫多帳戶小計（2026-12-07） */
 .pf-acct-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px 6px;margin-top:6px;border-bottom:1px solid rgba(255,255,255,.12);font-size:14px}.pf-acct-head .hint{font-size:12px}
+
+/* ===== 首頁小哥戰法一行 #xg-bar、篩選頁盤中暫定（v121，xiaoge.js paintXgBar / xgPreview） ===== */
+.xg-bar { padding-top: 0; }
+.xg-bar::after { content: ' ›'; }
+.xg-bar b { font-weight: 600; color: var(--text); }
+.xg-new { display: inline-block; margin: 0 4px; padding: 0 4px; border-radius: 4px; font-size: 11px; line-height: 16px; background: #f2c744; color: #000; }
+.xg-pre { color: #f2c744; font-size: 12px; margin-top: 2px; line-height: 1.5; }

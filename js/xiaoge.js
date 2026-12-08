@@ -38,7 +38,7 @@ function xgMkt(x) {
   const h = m.hist || [];
   const mx = Math.max(5, ...h.map(v => v[1]));
   const bars = h.map((v, i) => `<rect x="${i}" y="${40 - v[1] / mx * 40}" width="1" height="${v[1] / mx * 40}" fill="var(--accent2, #f5c542)"/>`).join('');
-  let txt = `<div class="xg-mkt-n">今天地板股 <b>${m.n ?? '—'}</b> 檔・到地板等出量 <b>${m.wait ?? '—'}</b> 檔<span class="dim">（股票池 ${m.base ?? '—'} 檔${m.pct != null && m.n > 0 ? `，歷史第 ${m.pct} 百分位` : ''}）</span></div>`;
+  let txt = `<div class="xg-mkt-n">${(x.date || '').slice(5).replace('-', '/')} 收盤地板股 <b>${m.n ?? '—'}</b> 檔・到地板等出量 <b>${m.wait ?? '—'}</b> 檔<span class="dim">（股票池 ${m.base ?? '—'} 檔${m.pct != null && m.n > 0 ? `，歷史第 ${m.pct} 百分位` : ''}）</span></div>`;
   txt += `<svg class="xg-spark" viewBox="0 0 ${Math.max(h.length, 1)} 40" preserveAspectRatio="none">${bars}</svg><div class="xg-spark-ax dim"><span>${h.length ? h[0][0].slice(5) : ''}</span><span>近一年每天地板股家數</span><span>${h.length ? h[h.length - 1][0].slice(5) : ''}</span></div>`;
   if (st && st['20'] && st['20'].n) txt += `<div class="xg-st obs">觀察｜影片說「地板股很多（好幾頁）時容易反彈」：2019 起地板家數 ≥ 當時歷史 95 分位的日子（每 10 天最多取 1 次，${st['20'].n} 次），之後 20 日加權指數平均 ${pctFmt(st['20'].avg, 2)}（所有日子平均 ${pctFmt(st['20'].base, 2)}）、上漲 ${st['20'].up}%、最差 ${pctFmt(st['20'].worst, 1)}。樣本少、只是描述。</div>`;
   if (m.top && m.top.length) txt += `<div class="dim xg-top">歷史最多：${m.top.map(t => `${t[0]}（${t[1]}）`).join('、')}</div>`;
@@ -53,10 +53,22 @@ async function openXiaoge(keepScroll) {
   try { [x, day] = await Promise.all([Mk.load('xg'), Mk.load('day').catch(() => null)]); }
   catch (e) { box.innerHTML = `<div class="error-msg">還沒有篩選結果（每個交易日 17:30 後產生）：${mkEsc(e.message)}</div>`; return; }
   Xg.data = x;
+  try { localStorage.setItem('xg_seen', x.date); } catch (e) {}
   const wl = new Set(getWatchlist().map(s => s.stock_id));
-  const warn = x.warn || (day && day.date && day.date !== x.date ? `篩選資料是 ${x.date}，最新行情是 ${day.date}（晚上更新後會對齊）` : '');
-  let html = `<div class="xg-head"><div>${x.date}　<span class="dim">更新 ${(x.updated || '').slice(5)}</span></div>${warn ? `<div class="xg-warn">⚠ ${mkEsc(warn)}</div>` : ''}<div class="xg-live dim" id="xg-live"></div></div>`;
-  html += xgMkt(x);
+  const offc = x;
+  const P = xgPreWindow(x) && Xg.pre && Xg.pre.base === x.date ? Xg.pre : null;
+  Xg.mode = P ? 'pre' : 'official';
+  const warn = P ? '' : x.warn || (day && day.date && day.date !== x.date ? `篩選資料是 ${x.date}，最新行情是 ${day.date}（晚上更新後會對齊）` : '');
+  let html;
+  if (P) {
+    const md = `${P.day.slice(4, 6)}/${P.day.slice(6, 8)}`;
+    html = `<div class="xg-head"><div><b>${P.closed ? `${md} 收盤試算` : `盤中暫定 ${md} ${P.time.slice(0, 5)}`}</b>　<span class="dim">${P.n}/${P.total} 檔有報價${P.closed ? '' : '，每分鐘更新'}</span></div>` +
+      `<div class="xg-pre">用即時價照同一套規則試算${P.closed ? '' : '；量是盤中累積，「等出量」收盤前可能變成地板股'}。正式名單 17:30 後產生、會取代這份。回測未證實有效，只供觀察。<span class="dim">（正式名單 ${offc.date}）</span></div></div>`;
+    x = { ...offc, floor: P.floor, wait: P.wait, lz: P.lz, bbu: P.bbu, bbd: P.bbd, punish: P.punish };
+  } else {
+    html = `<div class="xg-head"><div>${x.date}　<span class="dim">更新 ${(x.updated || '').slice(5)}</span></div>${warn ? `<div class="xg-warn">⚠ ${mkEsc(warn)}</div>` : ''}<div class="xg-live dim" id="xg-live"></div></div>`;
+  }
+  html += xgMkt(offc);
   html += `<div class="xg-tabs">${XG_TABS.map(([k, n]) => {
     const c = k === 'floor' ? (x.floor || []).length : k === 'bb' ? (x.bbu || []).length + (x.bbd || []).length : (x[k] || []).length;
     return `<button data-k="${k}" class="${Xg.tab === k ? 'on' : ''}">${n}<small>${c}</small></button>`;
@@ -92,8 +104,126 @@ async function openXiaoge(keepScroll) {
     if (typeof Rep !== 'undefined') Rep.fromStock = Rep.fromRank = false;
     openStock({ stock_id: el.dataset.id, stock_name: el.dataset.name });
   }));
+  if (P) return;
   xgLive(box, x);
+  // 有可能有比正式名單新的行情 → 背景試算，好了就用暫定名單重畫（失敗就維持正式名單）
+  if (xgPreWindow(offc)) {
+    const el = box.querySelector('#xg-live');
+    if (el && !el.textContent) el.textContent = '正在用即時價試算今天的暫定名單…';
+    const p = await xgPreview(offc);
+    const s = $('#screen-xg');
+    if (p && s && s.classList.contains('active') && Xg.data === offc && Xg.mode === 'official') {
+      const sc = $('#screen-xg .pf-scroll'), top = sc ? sc.scrollTop : 0;
+      await openXiaoge(true);
+      if (sc) sc.scrollTop = top;
+    } else if (!p && el && el.isConnected && el.textContent.startsWith('正在')) el.textContent = '即時價試算暫時做不到，下面是正式名單';
+    paintXgBar();
+  }
 }
+
+// ---------------------------------------------------------------- 盤中暫定（2026-12-08，v121；許願池「打開就通知我各策略訊號，看到的都是昨天的」）
+// 正式名單 xg.json 每天 17:30 才出來。平日 09:00～正式名單出來前，用 mk/xgpre.json（xiaoge_screen.export_pre：每檔「下一根 K 棒」要的狀態）
+// ＋鉅亨即時價（cnyesQuotes，約 830 檔、50 檔一批）照同一套規則試算。量是盤中累積、不按時間放大（量化專家）；流動性沿用前一天的 20 日均成交值；
+// 除權息當天用 參考價÷前一天收盤 調整前 19 天還原價，差 >11%（減資、分割）跳過。報價涵蓋 <80% 或日期不比篩選日新 → 不顯示暫定，照舊顯示正式名單。
+function xgTpe() {
+  const s = new Date(Date.now() + 8 * 3600e3).toISOString();
+  const d = new Date(s.slice(0, 10) + 'T00:00:00Z').getUTCDay();
+  return { ymd: s.slice(0, 10).replace(/-/g, ''), md: s.slice(5, 10).replace('-', '/'), hm: +s.slice(11, 13) * 100 + +s.slice(14, 16), wd: d };
+}
+// 現在有沒有可能有「比正式名單新」的行情（平日 09:00 後、正式名單日期不是今天）
+function xgPreWindow(x) {
+  const t = xgTpe();
+  return t.wd >= 1 && t.wd <= 5 && t.hm >= 900 && (x.date || '').replace(/-/g, '') < t.ymd;
+}
+async function xgPreview(x) {
+  if (Xg.pre && Xg.pre.base === x.date && Date.now() - Xg.pre.at < 6e4) return Xg.pre;
+  if (Xg.preBusy) return Xg.preBusy;
+  Xg.preBusy = (async () => {
+    const p = await Mk.load('xgpre');
+    if (!p || p.date !== x.date || !p.rows || !p.rows.length) return null;
+    const R = p.rule, base = x.date.replace(/-/g, '');
+    const q = await cnyesQuotes(p.rows.map(r => ({ stock_id: r[0] })));
+    const names = await Mk.dayMap().catch(() => new Map());
+    const pun = new Map((x.punish || []).map(r => [r.id, r]));
+    const out = { floor: [], wait: [], lz: [], bbu: [], bbd: [], punish: [] };
+    let n = 0, day = '', last = '';
+    for (const [id, c19, thr, v20, m20y, m5, b5, bwlo, l59, pos0, , s19] of p.rows) {
+      const v = q[id];
+      if (!v || v.price == null || !v.date || v.date <= base) continue;
+      n++;
+      if (v.date + v.time > day + last) { day = v.date; last = v.time; }
+      const ref = +v.prevClose || 0, c = +v.price;
+      let k = ref ? ref / c19[18] : 1;
+      if (Math.abs(k - 1) > 0.11) continue;
+      if (Math.abs(k - 1) < 0.002) k = 1;
+      const arr = c19.map(z => z * k).concat(c);
+      const ma = arr.reduce((a, b) => a + b, 0) / 20;
+      const sd = Math.sqrt(arr.reduce((a, b) => a + (b - ma) ** 2, 0) / 20);
+      const dev = c / ma - 1;
+      const pos = sd > 0 ? Math.max(-15, Math.min(15, 10 * (c - ma) / (2 * sd))) : 0;
+      const slope = m5 ? ma / (m5 * k) - 1 : null;
+      const bw = 4 * sd / ma;
+      const volx = v20 ? (+v.vol || 0) / v20 : null;
+      const pct = v.changePercent != null ? v.changePercent / 100 : (ref ? c / ref - 1 : null);
+      const run = l59 ? c / Math.min(l59 * k, c) - 1 : null;
+      // 20 日均成交值（百萬）＝(前 19 天平均×19＋今天累計)÷20：收盤後跟正式一樣，盤中偏保守；缺資料用前一天的
+      const m20 = s19 != null && v.turnover != null ? (s19 * 19 + v.turnover / 1e6) / 20 : m20y;
+      const liq = m20 != null && m20 * 1e6 >= R.minMoney;
+      const up = slope != null && slope >= R.upSlope;
+      const flat = slope != null && Math.abs(slope) < R.flatSlope && sd / ma < R.flatBw;
+      const trend = up ? 'up' : flat ? 'flat' : slope != null && slope <= -R.upSlope ? 'dn' : 'mix';
+      const row = { id, name: (names.get(id) || {}).name || v.name || id, close: c, pct, dev, thr, volx: volx == null ? null : Math.round(volx * 100) / 100,
+        pos: Math.round(pos * 10) / 10, slope, run, money20: m20 == null ? null : m20 * 1e6, trend };
+      if (liq && thr != null && dev <= thr) {
+        if (volx != null && volx >= R.volX) { if (pct == null || pct > R.limitDn) out.floor.push(row); }  // 跌停那天不算
+        else out.wait.push(row);
+      }
+      if (liq && up && run != null && run >= R.runUp && pos <= R.lzPos && pos0 != null && pos0 > R.lzPos) out.lz.push(row);
+      if (liq && bwlo != null && bwlo <= R.bbLow && b5 && bw >= b5 * (1 + R.bbGrow)) { if (pos >= 10) out.bbu.push(row); else if (pos <= -10) out.bbd.push(row); }
+      const pr = pun.get(id);
+      if (pr) out.punish.push({ ...row, period: pr.period, measure: pr.measure,
+        zone: trend === 'up' && pos >= 0 && pos <= R.lzPos ? '近月線' : trend === 'flat' && pos <= -8 ? '近下軌' : null });
+    }
+    if (n < 50 || n < p.rows.length * 0.8) return null;
+    const byThr = (a, b) => ((a.dev || 0) - (a.thr || 0)) - ((b.dev || 0) - (b.thr || 0));
+    const byMoney = (a, b) => (b.money20 || 0) - (a.money20 || 0);
+    out.floor.sort(byThr); out.wait.sort(byThr); out.lz.sort(byMoney); out.bbu.sort(byMoney); out.bbd.sort(byMoney);
+    const nWait = out.wait.length;
+    out.wait = out.wait.slice(0, 60); out.bbu = out.bbu.slice(0, 40); out.bbd = out.bbd.slice(0, 40);
+    // 處置股：正式名單有、但這次沒報價的照舊列（用前一天數字）
+    for (const r of x.punish || []) if (!out.punish.some(z => z.id === r.id)) out.punish.push(r);
+    out.punish.sort((a, b) => (a.zone == null) - (b.zone == null) || byMoney(a, b));
+    return { ...out, base: x.date, at: Date.now(), day, time: last, nWait, n, total: p.rows.length, closed: !twMarketOpen() };
+  })().catch(e => { console.warn('小哥盤中試算失敗', e); return null; }).finally(() => { Xg.preBusy = null; });
+  const r = await Xg.preBusy;
+  if (r) Xg.pre = r;
+  return r;
+}
+const xgCounts = v => ({ floor: (v.floor || []).length, wait: v.nWait != null ? v.nWait : ((v.mkt || {}).wait ?? (v.wait || []).length),
+  lz: (v.lz || []).length, bb: (v.bbu || []).length + (v.bbd || []).length, pz: (v.punish || []).filter(r => r.zone).length });
+
+// 首頁盤勢卡一行 #xg-bar：各策略檔數；新的正式名單第一次看到加「新」（進篩選頁才算看過，localStorage.xg_seen）
+async function paintXgBar() {
+  const box = $('#xg-bar');
+  if (!box) return;
+  let x;
+  try { x = await Mk.load('xg'); } catch (e) { box.hidden = true; return; }
+  let v = x, tag = `${x.date.slice(5).replace('-', '/')}`;
+  if (xgPreWindow(x)) {
+    const p = await xgPreview(x);
+    if (p) { v = p; tag = `暫定 ${p.time.slice(0, 5)}`; if (p.closed) tag = `${p.day.slice(4, 6)}/${p.day.slice(6, 8)} 試算`; }
+  }
+  let seen = '';
+  try { seen = localStorage.getItem('xg_seen') || ''; } catch (e) {}
+  const c = xgCounts(v);
+  const isNew = v === x && seen !== x.date;
+  box.innerHTML = `<span class="dim">🧭 小哥 ${tag}</span>${isNew ? '<span class="xg-new">新</span>' : ''} 地板 <b>${c.floor}</b>・等出量 <b>${c.wait}</b>・浪子 <b>${c.lz}</b>・開布林 <b>${c.bb}</b>・處置到位 <b>${c.pz}</b>`;
+  box.hidden = false;
+}
+$('#xg-bar') && $('#xg-bar').addEventListener('click', e => { e.stopPropagation(); openXiaoge(); });
+setTimeout(paintXgBar, 3000);
+setInterval(() => { if (!document.hidden && $('#screen-home') && $('#screen-home').classList.contains('active')) paintXgBar(); }, 5 * 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(paintXgBar, 1500); });
 
 // 2026-12-07（許願池「小哥戰法資料沒有即時」）：清單價格原本是 xg.json 的收盤價（前一個交易日）。
 // 改成用鉅亨報價（Backend.quote，自選清單同一條路）蓋上「比篩選日新」的價格；盤中每 20 秒更新。
@@ -128,8 +258,18 @@ async function xgLive(box, x) {
 }
 setInterval(() => {
   const s = $('#screen-xg');
-  if (!document.hidden && Xg.data && s && s.classList.contains('active') && twMarketOpen()) xgLive($('#xg-body'), Xg.data);
+  if (!document.hidden && Xg.data && s && s.classList.contains('active') && twMarketOpen() && Xg.mode !== 'pre') xgLive($('#xg-body'), Xg.data);
 }, 20000);
+// 盤中暫定模式：每分鐘重算一次（保留捲動位置）
+setInterval(async () => {
+  const s = $('#screen-xg');
+  if (document.hidden || !Xg.data || !s || !s.classList.contains('active') || Xg.mode !== 'pre' || !twMarketOpen()) return;
+  const p = await xgPreview(Xg.data);
+  if (!p || !s.classList.contains('active')) return;
+  const sc = $('#screen-xg .pf-scroll'), top = sc ? sc.scrollTop : 0;
+  await openXiaoge(true);
+  if (sc) sc.scrollTop = top;
+}, 60000);
 document.addEventListener('visibilitychange', () => {
   const s = $('#screen-xg');
   if (!document.hidden && Xg.data && s && s.classList.contains('active')) xgLive($('#xg-body'), Xg.data);
