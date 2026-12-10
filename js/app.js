@@ -429,7 +429,9 @@ async function openStock(stock, opts = {}) {
     // 2026-10-13：不管停在哪個頁籤（法人、資券、分點…），盤中右上角股價都每 15 秒更新
     if (open) refreshHeaderQuote();
     // K 線頁：盤中每 60 秒自動更新（日K 最後一根、5分/60分）
-    if ($('#pane-kline').classList.contains('active') && open && ++klineTick % 4 === 0) loadKline(true);
+    // 2026-12-11：手指按著／剛拖完十字線（30 秒內）先不重畫，免得拖到一半整張圖重建
+    const klBox = $('#chart-kline');
+    if ($('#pane-kline').classList.contains('active') && open && !(klBox && klBox._qcHold && klBox._qcHold()) && ++klineTick % 4 === 0) loadKline(true);
   }, 15000);
 
   paintDetailScore(stock);

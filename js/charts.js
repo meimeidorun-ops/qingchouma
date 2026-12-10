@@ -39,17 +39,53 @@ function makeChart(container, opts = {}) {
     ...opts,
   });
 
+  let roW = container.clientWidth, roH = container.clientHeight;
   const ro = new ResizeObserver(() => {
+    // 2026-12-11：尺寸沒變就不動（避免拖曳中被重設顯示範圍）
+    if (container.clientWidth === roW && container.clientHeight === roH) return;
+    roW = container.clientWidth; roH = container.clientHeight;
     chart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
     // 自動更新時要保留使用者的縮放範圍（redrawKline 會設 _keepRange），否則照預設顯示全部
     if (chart._keepRange) chart.timeScale().setVisibleLogicalRange(chart._keepRange);
     else if (chart._barCount) showAllBars(chart, chart._barCount);
   });
   ro.observe(container);
+  chartTouchGuard(container);
   container._qcChart = chart;
   container._qcRo = ro;
 
   return chart;
+}
+
+// 2026-12-11（許願池「K 線長按左右拖曳螢幕會跳動」）：長按進十字線後，手指移動時擋住整頁上下捲動。
+// 長按＝按住 260ms 內沒移動超過 8px（圖表套件 240ms 進十字線）。放開後十字線還在（點一下才離開），
+// 這時再拖曳若以左右為主也擋；點一下（短按沒移動）就解除。同一個容器只掛一次（重畫圖不重掛）。
+function chartTouchGuard(el) {
+  if (el._qcTouch) return;
+  el._qcTouch = true;
+  let x0 = 0, y0 = 0, t0 = 0, moved = false, pressing = false, sticky = false, timer = null, last = 0;
+  el._qcHold = () => pressing || (sticky && Date.now() - last < 30000);
+  el.addEventListener('touchstart', e => {
+    last = Date.now();
+    if (e.touches.length !== 1) { pressing = false; clearTimeout(timer); return; }
+    const t = e.touches[0];
+    x0 = t.clientX; y0 = t.clientY; t0 = Date.now(); moved = false; pressing = false;
+    clearTimeout(timer);
+    timer = setTimeout(() => { if (!moved) { pressing = true; sticky = true; } }, 260);
+  }, { passive: true });
+  el.addEventListener('touchmove', e => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0], dx = Math.abs(t.clientX - x0), dy = Math.abs(t.clientY - y0);
+    if (!pressing && dx + dy > 8) moved = true;
+    if (pressing || (sticky && dx > dy)) { if (e.cancelable) e.preventDefault(); }
+  }, { passive: false });
+  const end = () => {
+    clearTimeout(timer); last = Date.now();
+    if (!pressing && !moved && Date.now() - t0 < 260) sticky = false; // 點一下：十字線離開
+    pressing = false;
+  };
+  el.addEventListener('touchend', end, { passive: true });
+  el.addEventListener('touchcancel', end, { passive: true });
 }
 
 // chart.timeScale().fitContent() is unreliable here (it can grossly overestimate
@@ -248,15 +284,15 @@ function klineInfo(chart, el, rows, o) {
     if (typeof t === 'number') { const s = new Date(t * 1000).toISOString(); return `${s.slice(5, 10).replace('-', '/')} ${s.slice(11, 16)}`; }
     return String(t).slice(5).replace('-', '/');
   };
-  const paint = i => {
+  const html = i => {
     const r = rows[i];
-    if (!r) { el.innerHTML = ''; return; }
+    if (!r) return '';
     const prev = i > 0 ? rows[i - 1].close : null;
     const chg = prev ? r.close - prev : null, pct = prev ? chg / prev * 100 : null;
     const isLive = o.liveLast && i === rows.length - 1;
     const inst = instBy && !o.intraday ? instBy.get(r.date) : null;
     const c = cls(chg);
-    el.innerHTML = `<span class="kli-date">${when(r.date)}${isLive ? ' <span class="dim">盤中</span>' : ''}</span>` +
+    return `<span class="kli-date">${when(r.date)}${isLive ? ' <span class="dim">盤中</span>' : ''}</span>` +
       `<span>開 <b class="${cls(prev ? r.open - prev : 0)}">${f(r.open)}</b></span>` +
       `<span>高 <b class="${cls(prev ? r.max - prev : 0)}">${f(r.max)}</b></span>` +
       `<span>低 <b class="${cls(prev ? r.min - prev : 0)}">${f(r.min)}</b></span>` +
@@ -272,6 +308,25 @@ function klineInfo(chart, el, rows, o) {
       (() => { if (o.intraday || !hold.length) return ''; const h = holdAt(String(r.date)); return h ? `<span class="kli-hold">大戶 ${f(h.percent)}%<span class="dim">（${h.date.slice(5)} 週）</span></span>` : ''; })() +
       (patBy.has(String(r.date)) ? `<span class="kli-pat">型態：${patBy.get(String(r.date))}</span>` : '');
   };
+  // 2026-12-11：資訊列高度先「預留」成最高那根的高度，拖十字線時行數變了也不會把下面的圖推上推下；
+  // 只會長高不會縮（沒量到的更高那根出現時再長一次）。同一根不重寫。
+  let shown = -2, reserved = 0;
+  el.style.minHeight = '';
+  const fit = () => { const h = el.offsetHeight; if (h > reserved) { reserved = h; el.style.minHeight = h + 'px'; } };
+  const paint = i => {
+    if (i === shown) return;
+    shown = i;
+    el.innerHTML = html(i);
+    fit();
+  };
+  if (rows.length && el.offsetParent !== null) {
+    const w = s => { const t = s.replace(/<[^>]*>/g, ''); let n = 0; for (const ch of t) n += ch.charCodeAt(0) > 255 ? 2 : 1; return n; };
+    const cand = new Set([rows.length - 1]);
+    const scored = rows.map((_, i) => [i, w(html(i))]).sort((a, b) => b[1] - a[1]);
+    scored.slice(0, 6).forEach(s => cand.add(s[0]));
+    if (patBy.size) rows.forEach((r, i) => { if (patBy.has(String(r.date)) && cand.size < 14) cand.add(i); });
+    cand.forEach(i => { el.innerHTML = html(i); fit(); });
+  }
   paint(rows.length - 1);
   chart.subscribeCrosshairMove(p => {
     const i = p && p.time != null ? idx.get(String(p.time)) : undefined;

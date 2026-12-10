@@ -345,7 +345,9 @@ body.bnav-on #app { padding-bottom: calc(58px + env(safe-area-inset-bottom)); }
 .sc-hist-more summary { cursor: pointer; color: var(--text-dim); }
 .sc-hist-more tr.on td { background: rgba(242,199,68,0.12); }
 .sc-hist-more td.up { color: #e6413c; } .sc-hist-more td.down { color: #1fa363; }
-.kl-info { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 2px 16px 6px; font-size: 12px; color: var(--text-dim); min-height: 34px; font-variant-numeric: tabular-nums; }
+.kl-info { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 2px 12px; padding: 2px 16px 6px; font-size: 12px; color: var(--text-dim); min-height: 34px; font-variant-numeric: tabular-nums; }
+/* 2026-12-11：長按 K 線不要跳出選字／放大鏡 */
+.chart-container, .kl-info { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .kl-info b { color: var(--text); font-weight: 600; }
 .kl-info b.up, .kl-info .up { color: #e6413c; }
 .kl-info b.down, .kl-info .down { color: #1fa363; }
