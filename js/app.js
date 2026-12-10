@@ -1207,7 +1207,7 @@ function redrawKline(keepRange = false) {
     if (klineOpts.showMain && klineInterval === '1d') it.push(['rgba(255,143,171,0.85)', !(klineData.main || []).length ? '主力載入中…'
       : `主力（粉柱＝買超、青＝賣超，近 20 日${mcost ? `；粉虛線＝近 ${mcost.n} 日前 15 大買超分點買進均價，不是支撐壓力` : ''}）`]);
     if (klineOpts.showPat && klineInterval === '1d') it.push(['#ffd166', !patOn ? '型態：ETF 不標' : !pats ? '型態載入中…'
-      : pats.reason ? `型態：${pats.reason}` : `型態${pats.length ? '' : '（近 60 根沒有）'}：缺＝跳空 突＝突破 破＝跌破 吞＝吞噬 背＝價漲量縮・長按看說明・未經回測，不是買賣訊號`]);
+      : pats.reason ? `型態：${pats.reason}` : `型態${pats.length ? '' : '（近 60 根沒有）'}：缺＝跳空 突＝突破 破＝跌破 吞＝吞噬 背＝價漲量縮・長按看說明・${typeof kpLegendNote === 'function' ? kpLegendNote() : '不是買賣訊號'}`]);
     lg.innerHTML = it.map(([c, t]) => `<span><span class="dot" style="background:${c}"></span>${t}</span>`).join('') + '<span class="dim">長按 K 線滑動看當天</span>';
   }
   if (range && charts.kline) {

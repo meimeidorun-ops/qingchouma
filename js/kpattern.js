@@ -1,5 +1,5 @@
 // K 線型態自動標註（2026-12-03，前端 v102；許願池路線圖第 6 步）
-// 日 K 疊圖列「型態」（預設關，localStorage.kl_pat）。只描述 K 棒長相，還沒經過歷史回測，不是買賣訊號。
+// 日 K 疊圖列「型態」（預設關，localStorage.kl_pat）。只描述 K 棒長相，不是買賣訊號（12/10 起附歷史回測，見檔案下方 kpStat）。
 // 規則由專家小組定（技術線型派給門檻、量化風控把關）：
 //  ・只判斷「已收完」的 K 棒（盤中最後一根不判斷）；均量、箱型都只用「前幾根」（不含當根），不偷看未來
 //  ・除權息當天不判斷缺口／箱型／吞噬（參考價扣股利造成假缺口）；一字棒不算缺口；ETF、20 日均量 <500 張不標
@@ -72,11 +72,41 @@ function kpDetect(rows, o = {}) {
     cand.forEach(x => { lastSig[x.k] = i; });
     // 3 根內同型態同方向只留最新一個
     for (let j = out.length - 1; j >= 0 && out[j].i >= i - 3; j--) if (out[j].k === c.k && out[j].dir === c.dir) out.splice(j, 1);
-    out.push({ i, time: d, k: c.k, dir: c.dir, desc: c.desc });
+    const st = kpStat(c.k, c.dir);
+    out.push({ i, time: d, k: c.k, dir: c.dir, desc: st ? `${c.desc}｜${st}` : c.desc });
   }
   const res = out.slice(-KP_RULE.max);
   res.reason = '';
   return res;
+}
+
+// ---- 歷史回測統計（2026-12-10，v122；許願池「型態的吞、突幫我回測」）----
+// mk/pat_stats.json ← Agent backtest/pattern_stats.py（手動重跑；同 signal_stats 方法：2016 起前 350 大、隔天收盤進場、
+// 跟同一天成交額相近的股票比、多方扣 0.47% 成本；門檻事先定好，不准回頭調）。12/10 結果：5 種型態＋3 個組合都沒有統計優勢。
+let PatS = null, patsP = null;
+const KP_KEY = { '缺1': 'gapUp', '缺-1': 'gapDn', '突1': 'brkUp', '破-1': 'brkDn', '吞1': 'engUp', '吞-1': 'engDn', '背0': 'divTop' };
+function kpStatsLoad() {
+  if (!patsP && typeof Mk !== 'undefined') patsP = Mk.load('pat_stats').then(d => {
+    PatS = d;
+    try { if (typeof klineOpts !== 'undefined' && klineOpts.showPat && typeof redrawKline === 'function') redrawKline(true); } catch (e) {}
+    return d;
+  }).catch(() => { patsP = null; return null; });
+  return patsP;
+}
+function kpYears() { return PatS ? Math.round((Date.parse(PatS.to) - Date.parse(PatS.from)) / 3.156e10) : 0; }
+function kpStat(k, dir) {
+  if (!PatS) { kpStatsLoad(); return ''; }
+  const r = PatS.sigs && PatS.sigs[KP_KEY[k + dir]];
+  if (!r) return '';
+  const good = r.kind === 'good', s20 = r['20'] || {}, s5 = r['5'] || {};
+  const sg = x => x == null ? '—' : `${x > 0 ? '+' : ''}${x}%`;
+  const v20 = good ? s20.net : s20.ex, v5 = good ? s5.net : s5.ex;
+  return `回測 ${kpYears()} 年 ${Number(s20.n || 0).toLocaleString('zh-TW')} 次：之後 5 天比同類股 ${sg(v5)}、20 天 ${sg(v20)}（${good ? '已扣成本' : '未扣成本'}）→ ${r.ok || r.ok5 ? '有統計支持' : '沒有統計優勢'}`;
+}
+function kpLegendNote() {
+  if (!PatS) { kpStatsLoad(); return '回測載入中'; }
+  const ks = Object.values(KP_KEY), okN = ks.filter(k => PatS.sigs[k] && (PatS.sigs[k].ok || PatS.sigs[k].ok5)).length;
+  return okN ? `已回測 ${kpYears()} 年：${okN} 種有統計支持（長按看）` : `已回測 ${kpYears()} 年：都沒有統計優勢，只描述 K 棒長相，不是買賣訊號`;
 }
 
 function kpMarkers(list) {
