@@ -844,3 +844,22 @@ body {
 .xg-bar b { font-weight: 600; color: var(--text); }
 .xg-new { display: inline-block; margin: 0 4px; padding: 0 4px; border-radius: 4px; font-size: 11px; line-height: 16px; background: #f2c744; color: #000; }
 .xg-pre { color: #f2c744; font-size: 12px; margin-top: 2px; line-height: 1.5; }
+
+/* ===== ETF 成分股異動（v123，etfhold.js） ===== */
+#eh-box { margin: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-elev); }
+#eh-box > summary { padding: 9px 12px; font-size: 14px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eh-body { padding: 0 12px 10px; }
+.eh-chg { padding: 6px 0; border-top: 1px solid rgba(255,255,255,.06); }
+.eh-d { font-size: 13px; margin-bottom: 4px; }
+.eh-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 3px 0; }
+.eh-tag { font-size: 12px; padding: 1px 6px; border-radius: 4px; margin-right: 2px; }
+.eh-tag.add { background: var(--accent); color: #000; }
+.eh-tag.del { background: #4a5266; color: #e6edf3; }
+.eh-st { display: inline-block; font-size: 13px; padding: 2px 7px; border-radius: 12px; border: 1px solid var(--border); }
+.eh-st.del { text-decoration: line-through; color: var(--text-dim); }
+.eh-st i { font-style: normal; font-size: 12px; color: var(--text-dim); margin-left: 3px; }
+.eh-hold { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 0; }
+.eh-sub { margin-top: 6px; }
+.eh-sub > summary { font-size: 13px; color: var(--text-dim); padding: 4px 0; cursor: pointer; }
+.eh-lab { font-size: 13px; color: var(--text-dim); margin: 8px 0 2px; }
+.eh-n { display: block; font-size: 13px; line-height: 1.45; padding: 4px 0; color: #7aa2f7; text-decoration: none; }
