@@ -14,7 +14,7 @@
 <script>
 // 版本號：每次改前端跟 sw.js 的 CACHE 一起 +1。所有 js/css 網址都帶這個版本，
 // 剛部署完 CDN 還沒全部換新時，才不會載到「新舊混在一起」的檔案（2026-10-13 發生過：新 radar.js 配舊 app.js → 載入失敗）。
-window.APP_V = '125';
+window.APP_V = '126';
 document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 </script>
 </head>
@@ -416,7 +416,14 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
     </div>
     <div class="pf-scroll">
       <div id="glb-body"></div>
-      <div class="section-label">當天走勢</div>
+      <div class="section-label">走勢・K 線</div>
+      <div class="range-bar" id="glb-mode">
+        <button class="range-btn" data-v="rt">走勢</button>
+        <button class="range-btn" data-v="5">5分K</button>
+        <button class="range-btn" data-v="D">日K</button>
+        <button class="range-btn" data-v="W">週K</button>
+      </div>
+      <div class="kl-info" id="glb-kl-info" style="display:none"></div>
       <div class="chart-container" id="glb-chart" style="height:220px"></div>
       <p class="hint" id="glb-chart-note" style="padding:4px 16px 8px">點上面任一列，看當天走勢。</p>
       <p class="hint" style="padding:0 16px 20px">資料：鉅亨網（台指期、美股指數、ADR、匯率）、Yahoo（美股期貨，約 5 分鐘一點）。每 20 秒更新，資訊整理非投資建議。</p>

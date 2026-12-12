@@ -186,14 +186,17 @@ function renderKLine(container, priceRows, opts = {}) {
   }
 
   // ---- Pane 1: volume ----
-  const volSeries = chart.addSeries(LightweightCharts.HistogramSeries, { priceFormat: { type: 'volume' } }, 1);
-  volSeries.setData(priceRows.map(r => ({
-    time: r.date,
-    value: r.Trading_Volume / 1000,
-    color: r.close >= r.open ? 'rgba(230,65,60,0.5)' : 'rgba(31,163,99,0.5)',
-  })));
+  // 2026-12-12：opts.noVol（國際指數沒有成交量）→ 不畫量那一格
+  if (!opts.noVol) {
+    const volSeries = chart.addSeries(LightweightCharts.HistogramSeries, { priceFormat: { type: 'volume' } }, 1);
+    volSeries.setData(priceRows.map(r => ({
+      time: r.date,
+      value: r.Trading_Volume / 1000,
+      color: r.close >= r.open ? 'rgba(230,65,60,0.5)' : 'rgba(31,163,99,0.5)',
+    })));
+  }
 
-  let paneIdx = 2;
+  let paneIdx = opts.noVol ? 1 : 2;
 
   // ---- Pane 2 (optional): 三大法人買賣超 ----
   if (showInst && instRows.length) {
@@ -262,7 +265,7 @@ function renderKLine(container, priceRows, opts = {}) {
   setPaneHeights(chart, paneIdx - 2);
   if (opts.visibleBars) chart._window = opts.visibleBars;
   showAllBars(chart, priceRows.length);
-  if (opts.infoEl) klineInfo(chart, opts.infoEl, priceRows, { maList, instRows, showInst, volUnit: opts.volUnit || '張', intraday, liveLast: opts.liveLast,
+  if (opts.infoEl) klineInfo(chart, opts.infoEl, priceRows, { maList, instRows, showInst, volUnit: opts.noVol ? '' : (opts.volUnit || '張'), intraday, liveLast: opts.liveLast,
     marginRows: opts.showMargin ? marginRows : [], holdingRows: showHolding ? holdingRows : [], mainRows: opts.showMain ? mainRows : [], patterns, mainCost: mc });
   return chart;
 }
@@ -298,7 +301,7 @@ function klineInfo(chart, el, rows, o) {
       `<span>低 <b class="${cls(prev ? r.min - prev : 0)}">${f(r.min)}</b></span>` +
       `<span>${isLive ? '現價' : '收'} <b class="${c}">${f(r.close)}</b></span>` +
       (chg != null ? `<span class="${c}">${chg > 0 ? '+' : ''}${f(chg)}（${pct > 0 ? '+' : ''}${f(pct)}%）</span>` : '') +
-      `<span>量 ${f(r.Trading_Volume / 1000, o.volUnit === '億' ? 0 : 0)} ${o.volUnit}</span>` +
+      (o.volUnit === '' ? '' : `<span>量 ${f(r.Trading_Volume / 1000, o.volUnit === '億' ? 0 : 0)} ${o.volUnit}</span>`) +
       o.maList.map(m => m.v[i] != null ? `<span style="color:${m.color}">${m.label || 'MA' + m.n} ${f(m.v[i])}</span>` : '').join('') +
       (inst != null ? `<span>法人 <b class="${cls(inst)}">${inst > 0 ? '+' : ''}${f(inst, 0)}</b> ${o.volUnit === '億' ? '億' : '張'}</span>` : '') +
       (mainBy.has(r.date) ? `<span>主力 <b class="${cls(mainBy.get(r.date))}">${mainBy.get(r.date) > 0 ? '+' : ''}${f(mainBy.get(r.date), 0)}</b> 張</span>` : '') +

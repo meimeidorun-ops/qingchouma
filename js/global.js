@@ -100,10 +100,114 @@ function glbPaint() {
   }));
 }
 
-async function glbDrawChart() {
+// ---------------------------------------------------------------- K 線（2026-12-12，許願池「夜盤和國際的任何一個指數都能有 K 線」）
+// 走勢（原本的當天 1 分線）／5分K（最近一個交易時段）／日K（約 3.5 年，畫面先看 120 根）／週K（日K 彙總，先看 104 根）。
+// 鉅亨 charting resolution=5／D；美股期貨鉅亨沒有 → 快速後端 action=ychart（Yahoo，白名單代號）。選擇存 localStorage.glb_mode。
+GLB.mode = ['rt', '5', 'D', 'W'].includes(localStorage.glb_mode) ? localStorage.glb_mode : 'rt';
+GLB.kc = {};    // 記憶體快取：代號|週期 → {at, rows}
+GLB.seq = 0;
+const glbIsFut = k => GLB_FUT.some(f => f[0] === k);
+const glbLabel = k => ([...GLB_TW, ...GLB_US, ...GLB_FUT].find(x => x[0] === k) || [])[1] || ((GLB_ADR.find(a => a[0] === k) || [])[3] + ' ADR');
+// 量的換算：renderKLine 會把 Trading_Volume ÷1000 再顯示
+function glbVol(k) {
+  if (k.startsWith('GI:')) return null;                          // 美股指數沒有量
+  if (k.startsWith('TWS:')) return { f: v => v / 1e5, u: '億' };   // 加權／櫃買：成交值（元）→ 億
+  if (k.startsWith('TWF:') || glbIsFut(k)) return { f: v => v * 1000, u: '口' };
+  return { f: v => v, u: '千股' };                                 // ADR
+}
+async function glbKRows(k, mode) {
+  const ck = `${k}|${mode}`, c = GLB.kc[ck];
+  if (c && Date.now() - c.at < 30000) return c.rows;
+  const intra = mode === '5', vol = glbVol(k) || { f: () => 0 };
+  let rows = [];
+  if (glbIsFut(k)) {
+    const ctl = new AbortController();
+    const tm = setTimeout(() => ctl.abort(), 10000);
+    let j;
+    try { j = await (await fetch(`${FAST_URL}?action=ychart&s=${encodeURIComponent(k)}&i=${intra ? '5m' : '1d'}`, { signal: ctl.signal, cache: 'no-store' })).json(); }
+    finally { clearTimeout(tm); }
+    if (j.status !== 200) throw new Error(j.error || 'backend');
+    const { gmtoffset, bars } = j.data;
+    rows = bars.map(([t, o, h, l, cl, v]) => ({ date: intra ? t + 28800 : new Date((t + gmtoffset) * 1000).toISOString().slice(0, 10), open: o, max: h, min: l, close: cl, Trading_Volume: vol.f(v || 0) }));
+  } else {
+    const now = Math.floor(Date.now() / 1000);
+    const d = await cnyesGet(`/v1/charting/history?resolution=${intra ? '5' : 'D'}&symbol=${k}&from=${now}&to=${now - 86400 * (intra ? 4 : 1300)}`, 8000);
+    for (let i = (d.t || []).length - 1; i >= 0; i--) {
+      if (d.c[i] == null || d.o[i] == null) continue;
+      rows.push({ date: intra ? d.t[i] + 28800 : twTime(d.t[i]).date, open: d.o[i], max: d.h[i], min: d.l[i], close: d.c[i], Trading_Volume: vol.f(d.v && d.v[i] || 0) });
+    }
+  }
+  // 由舊到新、日期不重複（同一天留最後一筆）
+  rows.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  rows = rows.filter((r, i) => i === rows.length - 1 || rows[i + 1].date !== r.date);
+  if (intra) {  // 只留最後一個交易時段（中間斷超過 3 小時就切開）
+    let start = 0;
+    for (let i = rows.length - 1; i > 0; i--) if (rows[i].date - rows[i - 1].date > 3 * 3600) { start = i; break; }
+    rows = rows.slice(start);
+  }
+  if (mode === 'W') rows = ixAggregate(rows, 'w');
+  GLB.kc[ck] = { at: Date.now(), rows };
+  return rows;
+}
+async function glbDrawK(el, note, k, mode, seq) {
+  const info = $('#glb-kl-info');
+  let rows;
+  try { rows = await glbKRows(k, mode); } catch (e) {
+    if (seq !== GLB.seq) return;
+    el.innerHTML = `<div class="error-msg">${glbIsFut(k) ? '美股期貨 K 線暫時抓不到（後端沒回應），先看「走勢」' : 'K 線載入失敗'}　<button class="range-btn" id="glb-retry">重試</button></div>`;
+    const rb = $('#glb-retry');
+    if (rb) rb.onclick = () => glbDrawChart(true);
+    return;
+  }
+  if (seq !== GLB.seq) return;
+  if (!rows.length) { el.innerHTML = '<div class="error-msg">沒有 K 線資料</div>'; return; }
+  const vol = glbVol(k);
+  const key = `${k}|${mode}`;
+  let range = null;
+  if (GLB.chart && GLB.chart._glbKey === key) { try { range = GLB.chart.timeScale().getVisibleLogicalRange(); } catch (e) {} }
+  el.style.height = vol ? '280px' : '240px';
+  info.style.display = '';
+  const ma = mode === 'W' ? [{ n: 10, color: '#f2c744', label: 'MA10週' }, { n: 26, color: '#7aa2f7', label: 'MA26週' }]
+    : [{ n: 5, color: '#f2c744' }, { n: 20, color: '#7aa2f7' }, { n: 60, color: '#e0a3ff' }];
+  GLB.chart = renderKLine(el, rows, { showInst: false, intraday: mode === '5', maList: ma, infoEl: info, noVol: !vol, volUnit: vol ? vol.u : '',
+    visibleBars: mode === 'D' ? 120 : mode === 'W' ? 104 : null });
+  GLB.chart._glbKey = key;
+  if (range) { try { GLB.chart.timeScale().setVisibleLogicalRange(range); } catch (e) {} }
+  const isTx = k.startsWith('TWF:');
+  const last = rows[rows.length - 1];
+  let txt = `${glbLabel(k)} ${mode === '5' ? '5 分 K（最近一個交易時段）' : mode === 'D' ? '日 K' : '週 K（還沒收完的那週會變）'}。`;
+  if (isTx && mode !== '5') txt += '含夜盤：夜盤（15:00～隔天 05:00）算進「下一個交易日」那根，所以最右邊一根可能是明天的日期；換月時可能跳空。';
+  if (isTx && mode === '5') txt += '夜盤時段看到的是夜盤，日盤開盤後換成日盤。';
+  if (glbIsFut(k) && mode !== '5') txt += '日期是美國時間。';
+  if (mode === 'W' && last.end) txt += `最右邊一根 ${last.date.slice(5).replace('-', '/')}～${last.end.slice(5).replace('-', '/')}。`;
+  txt += '長按 K 棒看那一根的數字；左右滑看更早。只描述走勢，不是買賣訊號。';
+  if (note) note.textContent = txt;
+}
+function glbPaintModeBtns() {
+  document.querySelectorAll('#glb-mode .range-btn').forEach(b => b.classList.toggle('active', b.dataset.v === GLB.mode));
+}
+$('#glb-mode').addEventListener('click', e => {
+  const b = e.target.closest('.range-btn');
+  if (!b || b.dataset.v === GLB.mode) return;
+  GLB.mode = b.dataset.v;
+  try { localStorage.glb_mode = GLB.mode; } catch (err) {}
+  glbPaintModeBtns();
+  glbDrawChart(true);
+});
+
+async function glbDrawChart(force) {
   const el = $('#glb-chart'), note = $('#glb-chart-note');
   const k = GLB.sel;
   if (!el || !k) return;
+  const seq = ++GLB.seq;
+  glbPaintModeBtns();
+  if (GLB.mode !== 'rt') {
+    if (force || !el.querySelector('canvas')) { el.innerHTML = '<div class="loading">載入中…</div>'; GLB.chart = null; }
+    return glbDrawK(el, note, k, GLB.mode, seq);
+  }
+  $('#glb-kl-info').style.display = 'none';
+  el.style.height = '220px';
+  GLB.chart = null;
   let pts = [], prev = null, label = '';
   try {
     if (GLB.ys[k] || GLB_FUT.some(f => f[0] === k)) {
@@ -115,7 +219,7 @@ async function glbDrawChart() {
     } else {
       const now = Math.floor(Date.now() / 1000);
       const d = await cnyesGet(`/v1/charting/history?resolution=1&symbol=${k}&from=${now}&to=${now - 86400 * 4}`);
-      if (GLB.sel !== k) return;
+      if (GLB.sel !== k || seq !== GLB.seq) return;
       // 只留最後一個交易時段（台指期是 15:00 夜盤開始算一天；其他用最後一天）
       const rows = [];
       for (let i = (d.t || []).length - 1; i >= 0; i--) if (d.c[i] != null) rows.push([d.t[i], d.c[i]]);
