@@ -11,7 +11,7 @@ const Portfolio = {
   stockPlan: null,  // 永豐換股單（Agent sinopac_stock.py 寫入；本人在這裡確認才會送單）
   quotes: {},
   eps: {},
-  view: 'open',
+  view: 'detail',  // 2026-12-13：預設「持股明細」（仿庫存頁）；另有 open 持有中（逐筆＋停損提醒）、closed 已賣出
 
   async api(body) {
     const res = await fetch(backendUrl(), {
@@ -203,6 +203,7 @@ function renderPortfolio() {
   // ---- 清單 ----
   $$('#pf-tabs .range-btn').forEach(b => b.classList.toggle('active', b.dataset.view === Portfolio.view));
   const listBox = $('#pf-list');
+  if (Portfolio.view === 'detail') { renderPfDetail(listBox, open); return; }
   if (Portfolio.view === 'open') {
     if (!open.length) { listBox.innerHTML = `<div class="empty-hint">還沒有持股紀錄<br>按右上角「＋」新增一筆買進</div>`; return; }
     const sorted = [...open].sort((x, y) => (x.strategy === y.strategy ? 0 : x.strategy === 'plan' ? -1 : 1));
@@ -251,6 +252,71 @@ function renderPortfolio() {
     }).join('');
   }
   listBox.querySelectorAll('.pf-item').forEach(el => el.addEventListener('click', () => pfLotMenu(el.dataset.id)));
+}
+
+// ---- 持股明細（2026-12-13，前端 v127；許願池 change「製作持股明細，記錄我的持股」）----
+// 仿籌碼K線庫存頁：上方 今日損益／累積損益／股票市值（成本），下面同帳戶同代號合併一列（加權平均成本）。
+// 今日損益＝報價漲跌 × 股數；今天才買的用（現價−買價）×股數；沒有報價的顯示「—」不算 0。
+// 除權息當天報價漲跌是對參考價算的，今日損益會少算除掉的股利（不另外調整）。
+function pfLotToday(l) {
+  const q = Portfolio.quotes[l.stock_id];
+  const price = q && q.price != null ? q.price : null;
+  if (price == null) return null;
+  if (l.buy_date === pfToday()) return { pnl: (price - l.buy_price) * l.shares, base: l.buy_price * l.shares };
+  if (q.change == null || isNaN(q.change)) return null;
+  return { pnl: q.change * l.shares, base: (price - q.change) * l.shares };
+}
+function pfDetailAgg(lots) {
+  const m = new Map();
+  lots.forEach(l => {
+    const k = l.stock_id;
+    if (!m.has(k)) m.set(k, { stock_id: k, stock_name: l.stock_name || k, shares: 0, cost: 0, mv: 0, miss: false, today: 0, todayBase: 0, todayMiss: false, price: null, chg: null });
+    const g = m.get(k);
+    const q = Portfolio.quotes[k];
+    g.shares += l.shares; g.cost += l.buy_price * l.shares;
+    if (q && q.price != null) { g.price = q.price; g.chg = q.change; g.mv += q.price * l.shares; } else { g.miss = true; g.mv += l.buy_price * l.shares; }
+    const t = pfLotToday(l);
+    if (t) { g.today += t.pnl; g.todayBase += t.base; } else g.todayMiss = true;
+  });
+  return [...m.values()].sort((a, b) => b.mv - a.mv);
+}
+function pfSigned(v, d = 0) { return v == null ? '—' : `${v > 0 ? '+' : ''}${numFmt(d ? +v.toFixed(d) : Math.round(v), d)}`; }
+function renderPfDetail(listBox, open) {
+  if (!open.length) { listBox.innerHTML = `<div class="empty-hint">還沒有持股紀錄<br>按右上角「＋」新增一筆買進（可填帳戶）</div>`; return; }
+  const all = pfDetailAgg(open);
+  let cost = 0, mv = 0, today = 0, tBase = 0, tMiss = 0, pMiss = 0;
+  all.forEach(g => { cost += g.cost; mv += g.mv; if (g.miss) pMiss++; if (g.todayMiss) tMiss++; today += g.today; tBase += g.todayBase; });
+  const unreal = mv - cost;
+  const sumHtml = `<div class="pfd-sum">
+      <div><div class="pfd-k">今日損益</div><div class="pfd-v ${signClass(today)}">${pfSigned(today)}</div><div class="pfd-p ${signClass(today)}">${tBase ? pctFmt(today / tBase * 100) : '—'}</div></div>
+      <div><div class="pfd-k">累積損益</div><div class="pfd-v ${signClass(unreal)}">${pfSigned(unreal)}</div><div class="pfd-p ${signClass(unreal)}">${cost ? pctFmt(unreal / cost * 100) : '—'}</div></div>
+      <div><div class="pfd-k">股票市值</div><div class="pfd-v">${numFmt(Math.round(mv))}</div><div class="pfd-p dim">成本 ${numFmt(Math.round(cost))}</div></div>
+    </div>
+    ${tMiss || pMiss ? `<div class="pfd-note">${pMiss ? `${pMiss} 檔沒有報價（市值用成本算）` : ''}${pMiss && tMiss ? '・' : ''}${tMiss ? `${tMiss} 檔今日損益缺資料沒算進去` : ''}</div>` : ''}`;
+  const rowHtml = g => {
+    const tl = g.todayMiss && !g.today ? null : g.today;
+    const pnl = g.mv - g.cost, pct = g.cost ? pnl / g.cost * 100 : null;
+    const cp = g.price != null && g.chg != null && g.price - g.chg ? g.chg / (g.price - g.chg) * 100 : null;
+    return `<div class="pfd-row" data-id="${g.stock_id}" data-name="${pfEsc(g.stock_name)}">
+      <div><div class="pfd-name">${pfEsc(g.stock_name)}</div><div class="pfd-code">${g.stock_id}・${numFmt(g.shares)} 股・均 ${numFmt(+(g.cost / g.shares).toFixed(2), 2)}</div></div>
+      <div class="pfd-big ${signClass(tl)}">${pfSigned(tl)}</div>
+      <div><div class="pfd-big ${signClass(g.chg)}">${g.price != null ? numFmt(g.price, 2) : '—'}</div><div class="pfd-sm ${signClass(cp)}">${cp != null ? pctFmt(cp) : ''}</div></div>
+      <div><div class="pfd-big ${signClass(pnl)}">${g.miss ? '—' : pfSigned(pnl)}</div><div class="pfd-sm ${signClass(pnl)}">${!g.miss && pct != null ? pctFmt(pct) : ''}</div></div>
+    </div>`;
+  };
+  const head = `<div class="pfd-head"><div>庫存股</div><div>今日損益</div><div>股價<br>漲跌幅</div><div>總損益</div></div>`;
+  const accts = pfAcctList();
+  let body;
+  if (!accts.length) body = all.map(rowHtml).join('');
+  else body = [...accts, PF_NO_ACCT].map(a => {
+    const lots = open.filter(l => (pfAcct(l) || PF_NO_ACCT) === a);
+    if (!lots.length) return '';
+    const gs = pfDetailAgg(lots);
+    let c = 0, v = 0, t = 0; gs.forEach(g => { c += g.cost; v += g.mv; t += g.today; });
+    return `<div class="pfd-acct">${pfEsc(a)}　<span class="${signClass(t)}">今日 ${pfSigned(t)}</span>・<span class="${signClass(v - c)}">累積 ${pfSigned(v - c)}</span></div>` + gs.map(rowHtml).join('');
+  }).join('');
+  listBox.innerHTML = sumHtml + head + body + `<p class="pfd-note" style="padding-top:8px">點股票開個股頁；要新增、賣出、改帳戶請到「持有中」點那一筆。損益未扣手續費、證交稅。</p>`;
+  listBox.querySelectorAll('.pfd-row').forEach(el => el.addEventListener('click', () => openStock({ stock_id: el.dataset.id, stock_name: el.dataset.name })));
 }
 
 async function openPortfolio(refresh = true) {

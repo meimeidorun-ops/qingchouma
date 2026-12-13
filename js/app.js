@@ -584,6 +584,7 @@ async function renderWatchlist() {
   if (!list.length) {
     box.innerHTML = `<div class="empty-hint">這個清單還沒有股票<br>搜尋股票後點選 ☆ 即可加入</div>`;
     box.dataset.sig = '';
+    if ($('#wl-head')) $('#wl-head').hidden = true;
     return;
   }
   // 2026-12-03：清單沒變（例如開 App 後後端同步完又呼叫一次）就不整個重建，避免滑動時整片閃成「載入中」
@@ -618,6 +619,7 @@ async function renderWatchlist() {
   if (typeof etfPaintWatchTags === 'function') etfPaintWatchTags();
   if (typeof noticePaintWatchTags === 'function') noticePaintWatchTags();
   if (typeof wlPaintExtra === 'function') wlPaintExtra();
+  if (typeof wlPaintTrend === 'function') wlPaintTrend();
 
   // 先用手機裡上次的報價立刻顯示，再去抓最新的覆蓋（後端約需數秒）。
   const cached = Backend.quotePeek(list);

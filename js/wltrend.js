@@ -1,0 +1,91 @@
+// 自選清單 1日／5日／20日 法人趨勢格（2026-12-13，前端 v127；許願池 change「頁面換成圖2、空格塞 1/5/20 日趨勢買賣」）
+// 口徑（寫死不調，要改就改 WLT_VER 並記在 CLAUDE.md）：
+//   最近 N 個交易日「外資＋投信」買賣超合計（張，不含自營：自營多是避險、權證，雜訊大）
+//   ÷（20 日均量 × N）。20 日均量＝day.json money20（百萬）×1000 ÷ 收盤（張）。
+//   門檻用 12/11 全市場 4 碼股分布定（中立約一半、大買／大賣各約 6～7%）：
+//     1日 小 ≥8%、大 ≥25%；5日 小 ≥4%、大 ≥12%；20日 小 ≥3%、大 ≥10%；|合計| <30 張一律中立。
+//   資料是收盤後的 mk/inst.json（近 40 天），盤中不會變。只描述法人買賣力道，不是買賣建議。
+// 不想看：localStorage.wlt_off='1'。
+const WLT_VER = 1;
+const WLT_RULE = [
+  { n: 1, small: 8, big: 25 },
+  { n: 5, small: 4, big: 12 },
+  { n: 20, small: 3, big: 10 },
+];
+const WLT_MIN_LOTS = 30;
+let wltCache = null; // { key, map: Map(id -> [{lv, sum, pct}×3]) , date }
+
+function wltCalc(inst, day, id) {
+  // ETF（00 開頭，申購贖回會讓法人張數暴增）、DR（91 開頭）不判斷
+  if (/^(00|91)/.test(id)) return null;
+  const I = inst.s[id];
+  if (!I) return null;
+  const d = day.get(id);
+  const avg = d && d.money20 && d.close ? d.money20 * 1000 / d.close : 0;
+  if (!(avg > 0)) return null;
+  const L = inst.days.length;
+  // 這檔完全沒資料（例如剛上市）就不畫
+  if (I[0].length < L || I[1].length < L) return null;
+  if (I[0][L - 1] == null && I[1][L - 1] == null) return null;
+  return WLT_RULE.map(R => {
+    if (L < R.n) return null;
+    for (let i = L - R.n; i < L; i++) if (I[0][i] == null && I[1][i] == null) return null;
+    let sum = 0;
+    for (let i = L - R.n; i < L; i++) sum += (I[0][i] || 0) + (I[1][i] || 0);
+    const pct = avg > 0 ? sum / (avg * R.n) * 100 : null;
+    let lv = 0;
+    if (pct != null && Math.abs(sum) >= WLT_MIN_LOTS) {
+      const a = Math.abs(pct);
+      lv = a >= R.big ? 2 : a >= R.small ? 1 : 0;
+      if (sum < 0) lv = -lv;
+    }
+    return { lv, sum, pct };
+  });
+}
+
+const WLT_TXT = { 2: ['大', '買', 'up big'], 1: ['小', '買', 'up'], 0: ['中', '立', ''], '-1': ['小', '賣', 'down'], '-2': ['大', '賣', 'down big'] };
+
+function wltBox(r, n) {
+  if (!r) return `<span class="wlt-box na">—</span>`;
+  const t = WLT_TXT[r.lv];
+  const tip = `${n}日 外資＋投信 ${r.sum > 0 ? '+' : ''}${numFmt(Math.round(r.sum))} 張${r.pct != null ? `（約均量 ${r.pct > 0 ? '+' : ''}${r.pct.toFixed(1)}%）` : ''}`;
+  return `<span class="wlt-box ${t[2]}" title="${tip}">${t[0]}<br>${t[1]}</span>`;
+}
+
+async function wlPaintTrend() {
+  const head = $('#wl-head');
+  const items = $$('#watchlist .wl-item');
+  const off = (() => { try { return localStorage.getItem('wlt_off') === '1'; } catch (e) { return false; } })();
+  document.body.classList.toggle('wlt-off', off);
+  if (head) head.hidden = off || !items.length;
+  if (off || !items.length) return;
+  let inst, day;
+  try { inst = await Mk.load('inst'); day = await Mk.dayMap(); } catch (e) { return; }
+  const key = inst.updated + '|' + (inst.days || []).length;
+  if (!wltCache || wltCache.key !== key) wltCache = { key, map: new Map(), date: (inst.days || [])[inst.days.length - 1] || '' };
+  const hd = $('#wl-head-date');
+  if (hd && wltCache.date) hd.textContent = `法人 ${wltCache.date.slice(5).replace('-', '/')}`;
+  for (const el of $$('#watchlist .wl-item')) {
+    const id = el.dataset.id;
+    let box = el.querySelector('.wl-trend');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'wl-trend';
+      const right = el.querySelector('.wl-right');
+      el.insertBefore(box, right);
+    }
+    if (!wltCache.map.has(id)) wltCache.map.set(id, wltCalc(inst, day, id));
+    const res = wltCache.map.get(id);
+    const html = res ? res.map((r, j) => wltBox(r, WLT_RULE[j].n)).join('') : WLT_RULE.map(() => `<span class="wlt-box na">—</span>`).join('');
+    if (box.innerHTML !== html) box.innerHTML = html;
+  }
+}
+
+// 點表頭最左邊「?」看口徑說明
+document.addEventListener('click', ev => {
+  if (!ev.target.closest('#wl-head-help')) return;
+  alert('1日／5日／20日：最近 N 個交易日「外資＋投信」買賣超合計，占 20 日均量的比例。\n' +
+    '1日：≥8% 小買、≥25% 大買\n5日：≥4% 小買、≥12% 大買\n20日：≥3% 小買、≥10% 大買\n（賣方向相同；合計不到 30 張算中立）\n\n' +
+    '資料是收盤後的法人買賣超（約晚上 9 點半更新，表頭有日期），盤中不會變。不含自營商（多是避險）；ETF、DR 不判斷（顯示 —）。\n' +
+    '投信調整 ETF 成分股時可能出現假的「大買／大賣」。只描述籌碼、不是預測，也不是買賣建議。');
+});

@@ -14,7 +14,7 @@
 <script>
 // 版本號：每次改前端跟 sw.js 的 CACHE 一起 +1。所有 js/css 網址都帶這個版本，
 // 剛部署完 CDN 還沒全部換新時，才不會載到「新舊混在一起」的檔案（2026-10-13 發生過：新 radar.js 配舊 app.js → 載入失敗）。
-window.APP_V = '126';
+window.APP_V = '127';
 document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 </script>
 </head>
@@ -56,6 +56,11 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
       <div class="wl-updated" id="wl-updated"></div>
     </div>
     <div class="guest-note" id="guest-note" hidden>訪客模式：清單只存在這台裝置，別人看不到；預估 EPS、評分、操作計畫是擁有者功能。<br>是擁有者？到 ⚙ 設定填「後端寫入密碼」。</div>
+    <div class="wl-head" id="wl-head" hidden>
+      <div class="wlh-left">自選股 <span id="wl-head-date" class="wlh-date"></span> <span id="wl-head-help" class="wlh-help">?</span></div>
+      <div class="wlh-trend"><span>1<br>日</span><span>5<br>日</span><span>20<br>日</span></div>
+      <div class="wlh-right">股價<br>漲跌</div>
+    </div>
     <div class="watchlist" id="watchlist"></div>
   </section>
 
@@ -340,7 +345,8 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
       <div id="pf-midlong"></div>
       <div id="pf-advice"></div>
       <div class="range-bar" id="pf-tabs">
-        <button class="range-btn active" data-view="open">持有中</button>
+        <button class="range-btn active" data-view="detail">持股明細</button>
+        <button class="range-btn" data-view="open">持有中</button>
         <button class="range-btn" data-view="closed">已賣出</button>
       </div>
       <div id="pf-list"></div>
@@ -559,7 +565,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js"></script>
 <script>
 // 載入順序有意義（共用全域）；新增 js 檔加在這個清單裡
-['api', 'backend', 'indicators', 'kpattern', 'charts', 'app', 'tab-chips', 'tab-fundamental', 'divtab', 'sdog', 'import', 'portfolio', 'radar', 'market', 'taiex', 'temp', 'etf', 'etfhold', 'tpcard', 'global', 'screener', 'news', 'notice', 'chipturn', 'sigstats', 'intramove', 'chipsum', 'wlextra', 'panic', 'insight', 'peer', 'report', 'xiaoge', 'finnews', 'sectorquad', 'mktcard', 'dtcard', 'backnav', 'navbar']
+['api', 'backend', 'indicators', 'kpattern', 'charts', 'app', 'tab-chips', 'tab-fundamental', 'divtab', 'sdog', 'import', 'portfolio', 'radar', 'market', 'taiex', 'temp', 'etf', 'etfhold', 'tpcard', 'global', 'screener', 'news', 'notice', 'chipturn', 'sigstats', 'intramove', 'chipsum', 'wlextra', 'wltrend','panic', 'insight', 'peer', 'report', 'xiaoge', 'finnews', 'sectorquad', 'mktcard', 'dtcard', 'backnav', 'navbar']
   .forEach(n => document.write('<script src="js/' + n + '.js?v=' + APP_V + '"><\/script>'));
 </script>
 <script>

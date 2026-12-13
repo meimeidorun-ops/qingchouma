@@ -887,3 +887,44 @@ body {
 .tgp-sub > summary { font-size: 13px; color: var(--text-dim); padding: 4px 0; cursor: pointer; }
 .tgp-acc p { margin: 4px 0; }
 .tgp-warn { font-size: 12px; color: var(--text-dim); }
+/* 自選清單表格：1日／5日／20日 法人趨勢格（2026-12-13，v127；js/wltrend.js）。只限首頁清單，不影響操作計畫的 .wl-item */
+#watchlist .wl-item { gap: 6px; }
+#watchlist .wl-left { flex: 1; min-width: 0; }
+#watchlist .wl-left .wl-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#watchlist .wl-right { flex: 0 0 96px; width: 96px; display: flex; flex-direction: column; align-items: flex-end; }
+#watchlist .wl-change { white-space: nowrap; }
+.wl-trend { flex: 0 0 76px; display: flex; justify-content: space-between; }
+.wlt-box { display: inline-block; width: 22px; padding: 2px 0; text-align: center; font-size: 12px; line-height: 14px; border: 1px solid rgba(170, 179, 194, 0.55); border-radius: 4px; color: #c9d1dc; }
+.wlt-box.up { color: var(--up); border-color: var(--up); }
+.wlt-box.down { color: var(--down); border-color: var(--down); }
+.wlt-box.up.big { color: #fff; background: var(--up); }
+.wlt-box.down.big { color: #04210f; background: var(--down); }
+.wlt-box.na { border-color: transparent; color: var(--text-dim); line-height: 30px; padding: 0; }
+.wl-head { display: flex; align-items: center; gap: 6px; margin: 4px 10px 0; padding: 4px 17px; font-size: 12px; line-height: 13px; color: var(--text-dim); flex-shrink: 0; }
+.wl-head[hidden], body.wlt-off .wl-trend { display: none !important; }
+.wlh-left { flex: 1; min-width: 0; white-space: nowrap; }
+.wlh-date { font-size: 11px; opacity: .8; }
+.wlh-help { display: inline-block; width: 16px; height: 16px; line-height: 15px; text-align: center; border: 1px solid currentColor; border-radius: 50%; font-size: 11px; cursor: pointer; }
+.wlh-trend { flex: 0 0 76px; display: flex; justify-content: space-between; text-align: center; }
+.wlh-trend span { width: 22px; }
+.wlh-right { flex: 0 0 96px; text-align: right; }
+
+/* 操作計畫「持股明細」（仿庫存頁，2026-12-13 v127） */
+.pfd-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin: 8px 12px; padding: 10px 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--glass, rgba(255,255,255,.03)); }
+.pfd-sum > div { padding: 0 8px; border-left: 1px solid var(--border); min-width: 0; }
+.pfd-sum > div:first-child { border-left: 0; }
+.pfd-k { font-size: 12px; color: var(--text-dim); }
+.pfd-v { font-size: 18px; font-weight: 800; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pfd-p { font-size: 12px; margin-top: 1px; white-space: nowrap; }
+.pfd-head, .pfd-row { display: grid; grid-template-columns: minmax(0, 1.3fr) 1fr 1fr 1.1fr; gap: 6px; align-items: center; padding: 8px 16px; }
+.pfd-head { font-size: 12px; color: var(--text-dim); border-bottom: 1px solid var(--border); }
+.pfd-head > div:not(:first-child), .pfd-row > div:not(:first-child) { text-align: right; }
+.pfd-row { border-bottom: 1px solid var(--border); cursor: pointer; font-variant-numeric: tabular-nums; }
+.pfd-row:active { background: var(--bg-elev); }
+.pfd-name { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pfd-code { font-size: 12px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pfd-big { font-size: 15px; font-weight: 700; }
+.pfd-sm { font-size: 12px; }
+.pfd-acct { padding: 10px 16px 2px; font-size: 13px; font-weight: 700; color: var(--text-dim); }
+.pfd-p.dim { color: var(--text-dim); }
+.pfd-note { padding: 0 16px; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
