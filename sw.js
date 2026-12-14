@@ -1,4 +1,4 @@
-const CACHE = 'qingchoumaka-v128';
+const CACHE = 'qingchoumaka-v129';
 const ASSETS = [
   './',
   'index.html',
@@ -60,7 +60,7 @@ self.addEventListener('fetch', (e) => {
     fetch(e.request, { cache: 'no-cache' }).then(res => {
       if (res.ok) {
         const copy = res.clone();
-        // 2026-12-14（v128）：資料檔版本標記沒變就不重寫離線快取（原本每 5 分鐘把 inst／margin 約 1.5MB 重寫一次）
+        // 2026-12-14（v129）：資料檔版本標記沒變就不重寫離線快取（原本每 5 分鐘把 inst／margin 約 1.5MB 重寫一次）
         const tag = res.headers.get('etag') || res.headers.get('last-modified');
         caches.open(CACHE).then(c => (isData && tag ? c.match(key) : Promise.resolve(null)).then(old => {
           const ot = old && (old.headers.get('etag') || old.headers.get('last-modified'));

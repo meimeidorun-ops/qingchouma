@@ -21,10 +21,22 @@ function txSession(sec) {
   return h >= 8.75 && h <= 13.75 ? '日盤' : (h >= 15 || h <= 5) ? '夜盤' : '收盤';
 }
 
+// 2026-12-14（許願池「無法讀取資料」：手機上鉅亨一次沒回應，整頁台股、美股指數都變「—」）：
+// 失敗先等 1.5 秒再試一次（時間放寬到 12 秒）；成功的資料存手機（localStorage.glb_q），抓不到時先顯示上次的並標時間。
+async function glbRetry(fn) {
+  try { return await fn(8000); } catch (e) { await new Promise(r => setTimeout(r, 1500)); return fn(12000); }
+}
+function glbLoadCache() {
+  try {
+    const c = JSON.parse(localStorage.glb_q || 'null');
+    if (c && c.q && !Object.keys(GLB.q).length) { GLB.q = c.q; GLB.qAt = c.at; }
+    if (c && c.ys && !Object.keys(GLB.ys).length) GLB.ys = c.ys;
+  } catch (e) {}
+}
 async function glbFetch() {
   const syms = [...GLB_TW, ...GLB_US].map(x => x[0]).concat(GLB_ADR.map(a => a[0]), GLB_ADR.map(a => `TWS:${a[1]}:STOCK`), ['FX:USDTWD:FOREX']);
   const [cn, ys] = await Promise.allSettled([
-    cnyesGet('/v2/quote/quotes/' + syms.join(',')),
+    glbRetry(ms => cnyesGet('/v2/quote/quotes/' + syms.join(','), ms)),
     (async () => {
       const ctl = new AbortController();
       const t = setTimeout(() => ctl.abort(), 8000);
@@ -38,11 +50,29 @@ async function glbFetch() {
     for (const d of cn.value || []) {
       // 回傳的 200010 是代號（不含前綴），用名稱以外的欄位對回完整代號
       const key = syms.find(s => s.split(':')[1] === d['200010']);  // 回傳的 200010 只有中間那段代號
-      if (key) GLB.q[key] = { price: d['6'], chg: d['11'], pct: d['56'], prev: d['21'], t: d['200007'], name: d['200009'] };
+      if (key) GLB.q[key] = { price: d['6'], chg: d['11'], pct: d['56'], prev: d['21'], t: d['200007'], name: d['200009'],
+        o: d['19'], h: d['12'], l: d['13'], vol: d['200013'], amt: d['200067'] };
     }
   }
-  if (ys.status === 'fulfilled') GLB.ys = ys.value || {};
-  return cn.status === 'fulfilled';
+  if (ys.status === 'fulfilled' && ys.value && Object.keys(ys.value).length) GLB.ys = ys.value;
+  const ok = cn.status === 'fulfilled' && (cn.value || []).length > 0;
+  if (ok) {
+    GLB.qAt = Date.now(); GLB.fail = 0;
+    try { localStorage.glb_q = JSON.stringify({ at: GLB.qAt, q: GLB.q, ys: GLB.ys }); } catch (e) {}
+  } else {
+    GLB.fail = (GLB.fail || 0) + 1;
+    glbLoadCache();
+  }
+  glbWarn();
+  return ok;
+}
+function glbWarn() {
+  const w = $('#glb-warn');
+  if (!w) return;
+  if (!GLB.fail) { w.innerHTML = ''; return; }
+  const at = GLB.qAt ? new Date(GLB.qAt + 28800000).toISOString().slice(5, 16).replace('-', '/').replace('T', ' ') : '';
+  w.innerHTML = `<div class="glb-warn">⚠ 報價來源（鉅亨網）暫時沒回應${at ? `，先顯示 ${at} 的資料` : ''}；每 20 秒會自動再抓。<button class="range-btn" id="glb-warn-retry">立刻重試</button></div>`;
+  $('#glb-warn-retry').onclick = async () => { w.innerHTML = '<div class="glb-warn">重新抓取中…</div>'; await glbFetch(); glbPaint(); glbDrawChart(true); };
 }
 
 function glbRow(key, label, q, extra = '') {
@@ -94,10 +124,11 @@ function glbPaint() {
   box.querySelectorAll('.glb-row[data-k]').forEach(el => el.addEventListener('click', () => {
     GLB.sel = el.dataset.k;
     glbPaint();
-    glbDrawChart();
-    const c = $('#glb-chart');
-    if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    glbDrawChart(true);
+    const c = $('#glb-hero');
+    if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }));
+  glbHero();
 }
 
 // ---------------------------------------------------------------- K 線（2026-12-12，許願池「夜盤和國際的任何一個指數都能有 K 線」）
@@ -201,56 +232,183 @@ async function glbDrawChart(force) {
   if (!el || !k) return;
   const seq = ++GLB.seq;
   glbPaintModeBtns();
+  glbHero();
   if (GLB.mode !== 'rt') {
     if (force || !el.querySelector('canvas')) { el.innerHTML = '<div class="loading">載入中…</div>'; GLB.chart = null; }
     return glbDrawK(el, note, k, GLB.mode, seq);
   }
-  $('#glb-kl-info').style.display = 'none';
-  el.style.height = '220px';
+  const info = $('#glb-kl-info');
   GLB.chart = null;
-  let pts = [], prev = null, label = '';
+  const label = glbLabel(k), dec = glbDec(k);
+  let pts = [], vols = [], ref = null, sess = null, shown = null;
   try {
-    if (GLB.ys[k] || GLB_FUT.some(f => f[0] === k)) {
+    if (glbIsFut(k)) {
       const y = GLB.ys[k];
-      if (!y) return;
+      if (!y) { el.innerHTML = '<div class="error-msg">美股期貨走勢暫時抓不到</div>'; return; }
       pts = y.pts.map(([t, c]) => ({ time: t + 28800, value: c }));
-      prev = y.prev;
-      label = (GLB_FUT.find(f => f[0] === k) || [])[1];
+      ref = y.prev;
     } else {
-      const now = Math.floor(Date.now() / 1000);
-      const d = await cnyesGet(`/v1/charting/history?resolution=1&symbol=${k}&from=${now}&to=${now - 86400 * 4}`);
+      if (!GLB.ss[k] || force || Date.now() - GLB.ss[k].at > 30000) await glbLoadSess(k);
       if (GLB.sel !== k || seq !== GLB.seq) return;
-      // 只留最後一個交易時段（台指期是 15:00 夜盤開始算一天；其他用最後一天）
-      const rows = [];
-      for (let i = (d.t || []).length - 1; i >= 0; i--) if (d.c[i] != null) rows.push([d.t[i], d.c[i]]);
-      if (!rows.length) { el.innerHTML = '<div class="error-msg">沒有走勢資料</div>'; return; }
-      const lastT = rows[rows.length - 1][0];
-      let start = 0;
-      for (let i = rows.length - 1; i > 0; i--) if (rows[i][0] - rows[i - 1][0] > 3 * 3600) { start = i; break; }
-      pts = rows.slice(start).filter(r => lastT - r[0] < 86400).map(([t, c]) => ({ time: t + 28800, value: c }));
-      const q = GLB.q[k];
-      prev = q ? q.prev : null;
-      label = ([...GLB_TW, ...GLB_US].find(x => x[0] === k) || [])[1] || (GLB_ADR.find(a => a[0] === k) || [])[3] + ' ADR';
+      shown = glbShownSess(k);
+      if (!shown || shown.missing) {
+        el.style.height = '120px';
+        info.style.display = 'none';
+        const nm = shown && shown.type === 'day' ? '早盤' : '夜盤';
+        el.innerHTML = `<div class="error-msg">${nm}的每分鐘走勢要在${nm}時段（${shown && shown.type === 'day' ? '08:45～13:45' : '15:00～隔天 05:00'}）打開過這一頁才看得到（鉅亨只給「現在這一盤」的明細，App 會把看過的存在手機）。</div>`;
+        if (note) note.textContent = '';
+        glbHero();
+        return;
+      }
+      const B = shown.bars;
+      pts = B.map(b => ({ time: b[0] + 28800, value: b[4] }));
+      ref = shown.ref;
+      sess = shown.end && B.length && B[B.length - 1][0] <= shown.end ? [shown.start, shown.end] : null;
+      if (glbHasVol(k)) vols = B.map((b, i) => ({ time: b[0] + 28800, value: b[5] || 0, color: b[4] >= (i ? B[i - 1][4] : b[1]) ? 'rgba(230,65,60,0.55)' : 'rgba(31,163,99,0.55)' }));
     }
-  } catch (e) { el.innerHTML = '<div class="error-msg">走勢載入失敗</div>'; return; }
+  } catch (e) {
+    el.innerHTML = '<div class="error-msg">走勢暫時抓不到　<button class="range-btn" id="glb-retry">重試</button></div>';
+    const rb = $('#glb-retry');
+    if (rb) rb.onclick = () => glbDrawChart(true);
+    return;
+  }
+  if (!pts.length) { el.innerHTML = '<div class="error-msg">沒有走勢資料</div>'; return; }
+  glbHero();
   el.innerHTML = '';
-  const chart = makeChart(el, { timeScale: { borderColor: 'rgba(255,255,255,0.1)', timeVisible: true, secondsVisible: false } });
-  const base = prev ?? (pts[0] && pts[0].value);
+  el.style.height = vols.length ? '280px' : '230px';
+  const chart = makeChart(el, {
+    timeScale: { borderColor: 'rgba(255,255,255,0.1)', timeVisible: true, secondsVisible: false, fixLeftEdge: true, fixRightEdge: true },
+    handleScroll: false, handleScale: false,
+  });
+  const base = ref ?? pts[0].value;
   const s = chart.addSeries(LightweightCharts.BaselineSeries, {
     baseValue: { type: 'price', price: base },
-    topLineColor: UP_COLOR, topFillColor1: 'rgba(230,65,60,0.25)', topFillColor2: 'rgba(230,65,60,0.02)',
-    bottomLineColor: DOWN_COLOR, bottomFillColor1: 'rgba(31,163,99,0.02)', bottomFillColor2: 'rgba(31,163,99,0.25)', lineWidth: 2,
+    topLineColor: UP_COLOR, topFillColor1: 'rgba(230,65,60,0.30)', topFillColor2: 'rgba(230,65,60,0.05)',
+    bottomLineColor: DOWN_COLOR, bottomFillColor1: 'rgba(31,163,99,0.05)', bottomFillColor2: 'rgba(31,163,99,0.30)', lineWidth: 2,
+    priceFormat: { type: 'price', precision: dec, minMove: dec ? 0.01 : 1 },
   }, 0);
-  s.setData(pts);
-  if (base != null) s.createPriceLine({ price: base, color: 'rgba(255,255,255,0.35)', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '昨收' });
-  showAllBars(chart, pts.length);
-  if (note) note.textContent = `${label} 當天走勢（虛線＝昨收／前一盤收盤）。點其他列切換。`;
+  // 這一盤還沒走完的時間留白，像看盤軟體一樣看得出「走到哪裡了」
+  const data = pts.slice();
+  if (sess) for (let t = pts[pts.length - 1].time + 60; t <= sess[1] + 28800; t += 60) data.push({ time: t });
+  s.setData(data);
+  s.createPriceLine({ price: base, color: 'rgba(255,255,255,0.45)', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '參考' });
+  let vs = null;
+  if (vols.length) {
+    s.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.26 } });
+    vs = chart.addSeries(LightweightCharts.HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false }, 0);
+    chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+    vs.setData(vols);
+  }
+  showAllBars(chart, data.length);
+  GLB.chart = chart;
+  // 按住圖：上面一行顯示那一分鐘的時間、價、量、漲跌
+  const volU = k.startsWith('TWF:') ? ' 口' : '';
+  const hint = `按住圖看每一分鐘的價格${vs ? '、量' : ''}`;
+  info.style.display = '';
+  info.innerHTML = `<span class="dim">${hint}</span>`;
+  chart.subscribeCrosshairMove(p => {
+    const v = p && p.time && p.seriesData ? p.seriesData.get(s) : null;
+    if (!v || v.value == null) { info.innerHTML = `<span class="dim">${hint}</span>`; return; }
+    const vv = vs ? p.seriesData.get(vs) : null;
+    const df = v.value - base, cls = signClass(df);
+    info.innerHTML = `時 ${glbHM(p.time - 28800)}　價 <b class="${cls}">${numFmt(v.value, dec)}</b>${vv ? `　量 ${numFmt(vv.value, 0)}${volU}` : ''}　<span class="${cls}">${df > 0 ? '▲' : df < 0 ? '▼' : ''}${numFmt(Math.abs(df), dec)}（${pctFmt(base ? df / base * 100 : 0)}）</span>`;
+  });
+  if (note) {
+    let txt = `${label}${shown ? glbSessName(k, shown.type) : ''} 每分鐘走勢：虛線＝參考價（前一盤收盤）`;
+    if (sess) txt += `，橫軸是整個交易時段 ${glbHM(sess[0])}～${glbHM(sess[1])}，右邊空白＝還沒走到的時間`;
+    if (shown && !shown.live) txt += `。這是 ${glbMD(shown.start)} 存在手機的資料`;
+    if (glbIsFut(k)) txt += '（Yahoo 約 5 分鐘一點）';
+    note.textContent = txt + '。點下面其他列切換。';
+  }
+}
+
+// ---------------------------------------------------------------- 主報價卡＋早盤／夜盤（2026-12-14，許願池「國際盤改成這樣，夜盤也是」）
+// 鉅亨 1 分資料只給「現在這一盤」→ 台指期每抓到一盤就存手機（localStorage.glb_ss_TXF_day／_night），切到另一盤時拿存的來畫。
+GLB.ss = {};
+GLB.txWant = null;   // 台指期想看哪一盤：'day'／'night'；null＝跟著現在這一盤
+const glbHM = sec => new Date((sec + 28800) * 1000).toISOString().slice(11, 16);
+const glbMD = sec => new Date((sec + 28800) * 1000).toISOString().slice(5, 10).replace('-', '/');
+const glbDec = k => k.startsWith('TWF:') ? 0 : 2;
+const glbHasVol = k => k.startsWith('TWF:') || k.startsWith('USS:');
+const glbSessType = t => { const h = new Date((t + 28800) * 1000).getUTCHours(); return h >= 14 || h < 6 ? 'night' : 'day'; };
+const glbSessName = (k, type) => k.startsWith('TWF:') ? (type === 'night' ? ' 夜盤' : ' 早盤') : '';
+function glbTxCache(k, type, val) {
+  const key = `glb_ss_${k.split(':')[1]}_${type}`;
+  if (val === undefined) { try { return JSON.parse(localStorage[key] || 'null'); } catch (e) { return null; } }
+  try { localStorage[key] = JSON.stringify(val); } catch (e) {}
+}
+async function glbLoadSess(k) {
+  const now = Math.floor(Date.now() / 1000);
+  const d = await glbRetry(ms => cnyesGet(`/v1/charting/history?resolution=1&symbol=${k}&from=${now}&to=${now - 86400 * 4}`, ms));
+  let bars = [];
+  for (let i = (d.t || []).length - 1; i >= 0; i--) if (d.c[i] != null) bars.push([d.t[i], d.o[i] ?? d.c[i], d.h[i] ?? d.c[i], d.l[i] ?? d.c[i], d.c[i], d.v ? d.v[i] || 0 : 0]);
+  if (!bars.length) throw new Error('no bars');
+  // 只留最後一個交易時段（中間斷超過 3 小時就切開）
+  let st = 0;
+  for (let i = bars.length - 1; i > 0; i--) if (bars[i][0] - bars[i - 1][0] > 3 * 3600) { st = i; break; }
+  bars = bars.slice(st);
+  const first = bars[0][0], last = bars[bars.length - 1][0];
+  let start = null, end = null;
+  for (const x of d.session || []) { const v = x.value || x; if (v && last >= v[0] && first <= v[1] + 60) { start = v[0]; end = v[1]; break; } }
+  const q = GLB.q[k];
+  const o = { type: glbSessType(first), start: start || first, end, ref: q && q.prev != null ? q.prev : bars[0][1], bars, at: Date.now() };
+  GLB.ss[k] = o;
+  if (k.startsWith('TWF:')) glbTxCache(k, o.type, o);
+}
+function glbShownSess(k) {
+  const cur = GLB.ss[k];
+  if (!k.startsWith('TWF:') || !GLB.txWant || (cur && cur.type === GLB.txWant)) return cur ? Object.assign({ live: true }, cur) : null;
+  const c = glbTxCache(k, GLB.txWant);
+  return c ? Object.assign({ live: false }, c) : { type: GLB.txWant, missing: true };
+}
+function glbQuote(k) {
+  if (glbIsFut(k)) { const y = GLB.ys[k]; return y ? { price: y.price, prev: y.prev, chg: y.prev != null ? y.price - y.prev : null, pct: y.prev ? (y.price / y.prev - 1) * 100 : null, t: y.t } : null; }
+  return GLB.q[k] || null;
+}
+function glbHero() {
+  const box = $('#glb-hero');
+  const k = GLB.sel;
+  if (!box || !k) return;
+  const isTx = k.startsWith('TWF:'), dec = glbDec(k);
+  const sh = isTx ? glbShownSess(k) : null;
+  const q = glbQuote(k);
+  let st = null, when = '', type = sh ? sh.type : (q && q.t ? glbSessType(q.t) : 'night');
+  if (sh && !sh.missing && !sh.live) {             // 另一盤：用存在手機的 1 分資料算
+    const B = sh.bars, price = B[B.length - 1][4];
+    st = { price, ref: sh.ref, o: B[0][1], h: Math.max(...B.map(b => b[2])), l: Math.min(...B.map(b => b[3])), vol: B.reduce((a, b) => a + (b[5] || 0), 0) };
+    when = `${glbMD(sh.start)} 收盤`;
+  } else if (sh && sh.missing) {                    // 另一盤沒存過：至少給早盤收盤（＝夜盤的參考價）
+    st = type === 'day' && q && q.prev != null && glbSessType(q.t || 0) === 'night' ? { price: q.prev, closeOnly: true } : null;
+    when = st ? '收盤（明細要在早盤時段打開過才有）' : '還沒有資料';
+  } else if (q && q.price != null) {
+    st = { price: q.price, ref: q.prev, o: q.o, h: q.h, l: q.l, vol: q.vol, amt: q.amt, chg: q.chg, pct: q.pct };
+    when = q.t ? gTime(q.t) : '';
+  }
+  if (st && st.ref != null && st.chg == null) { st.chg = st.price - st.ref; st.pct = st.ref ? st.chg / st.ref * 100 : null; }
+  const cls = st ? signClass(st.chg) : '';
+  const c2 = v => v == null || st.ref == null ? '' : signClass(v - st.ref);
+  let vol = '';
+  if (st && isTx && st.vol) vol = `<span class="gh-vol">量 <b>${numFmt(st.vol, 0)}</b> 口</span>`;
+  else if (st && k.startsWith('TWS:') && st.amt) vol = `<span class="gh-vol">成交 <b>${numFmt(st.amt / 1e8, 0)}</b> 億</span>`;
+  const seg = isTx && GLB.mode === 'rt' ? `<div class="gh-seg">${['day', 'night'].map(t => `<button data-s="${t}" class="${type === t ? 'on' : ''}">${t === 'day' ? '早盤' : '夜盤'}</button>`).join('')}</div>` : '';
+  box.innerHTML = `
+    <div class="gh-top"><div class="gh-name">${glbLabel(k)}${isTx ? glbSessName(k, type) : ''}</div>${seg}</div>
+    ${st ? `<div class="gh-main"><b class="gh-px ${cls}">${numFmt(st.price, dec)}</b>
+      ${st.chg != null ? `<span class="gh-chg ${cls}">${st.chg > 0 ? '▲' : st.chg < 0 ? '▼' : ''}${numFmt(Math.abs(st.chg), dec)}</span><span class="gh-pct ${cls}">（${pctFmt(st.pct)}）</span>` : ''}${vol}</div>
+    ${st.o != null || st.ref != null ? `<div class="gh-ohl">${st.o != null ? `開 <b class="${c2(st.o)}">${numFmt(st.o, dec)}</b>　高 <b class="${c2(st.h)}">${numFmt(st.h, dec)}</b>　低 <b class="${c2(st.l)}">${numFmt(st.l, dec)}</b>　` : ''}${st.ref != null ? `參考 <b>${numFmt(st.ref, dec)}</b>` : ''}</div>` : ''}` : '<div class="gh-main dim">—</div>'}
+    <div class="gh-when dim">${when}</div>`;
+  box.querySelectorAll('.gh-seg button').forEach(b => b.onclick = () => {
+    GLB.txWant = b.dataset.s;
+    glbHero();
+    glbDrawChart();
+  });
 }
 
 async function openGlobal() {
   showScreen('screen-global');
   if (!GLB.sel) GLB.sel = 'TWF:TXF:FUTURES';
-  $('#glb-body').innerHTML = '<div class="loading">載入中…</div>';
+  glbLoadCache();   // 先秀上次的數字，不要整頁空白
+  if (Object.keys(GLB.q).length) glbPaint(); else $('#glb-body').innerHTML = '<div class="loading">載入中…</div>';
   await glbFetch();
   glbPaint();
   glbDrawChart();

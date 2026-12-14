@@ -928,3 +928,24 @@ body {
 .pfd-acct { padding: 10px 16px 2px; font-size: 13px; font-weight: 700; color: var(--text-dim); }
 .pfd-p.dim { color: var(--text-dim); }
 .pfd-note { padding: 0 16px; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+
+/* 國際盤主報價卡（2026-12-14，許願池「國際盤改成這樣，夜盤也是」） */
+.glb-warn { margin: 8px 12px 0; padding: 8px 10px; border-radius: 10px; background: rgba(242,199,68,0.12); border: 1px solid rgba(242,199,68,0.35); font-size: 12px; color: #f2c744; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.glb-warn .range-btn { margin-left: auto; }
+.glb-hero { margin: 8px 12px 4px; padding: 10px 12px 8px; border-radius: 14px; background: var(--glass); border: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.gh-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gh-name { font-size: 16px; font-weight: 600; }
+.gh-seg { display: flex; border: 1px solid rgba(255,255,255,0.35); border-radius: 8px; overflow: hidden; flex-shrink: 0; }
+.gh-seg button { background: transparent; color: var(--text); border: 0; padding: 5px 14px; font-size: 14px; cursor: pointer; }
+.gh-seg button.on { background: #fff; color: #1a3d8f; font-weight: 600; }
+.gh-main { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.gh-px { font-size: 30px; line-height: 1.15; }
+.gh-chg { font-size: 20px; font-weight: 600; }
+.gh-pct { font-size: 14px; }
+.gh-vol { margin-left: auto; font-size: 13px; color: var(--text-dim); }
+.gh-vol b { color: #f2a03d; font-size: 16px; }
+.gh-ohl { font-size: 13px; margin-top: 4px; color: var(--text-dim); }
+.gh-ohl b { color: var(--text); font-weight: 500; }
+.gh-when { font-size: 11px; margin-top: 2px; }
+.glb-hero .up, .glb-hero b.up { color: #e6413c; } .glb-hero .down, .glb-hero b.down { color: #1fa363; }
+#glb-kl-info .up { color: #e6413c; } #glb-kl-info .down { color: #1fa363; }
