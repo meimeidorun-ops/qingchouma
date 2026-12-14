@@ -448,6 +448,13 @@ async function paintGlobalBar() {
     box.innerHTML = (tx ? `<span class="gb-item"><span class="dim">台指期${txSession(tx['200007']) === '夜盤' ? '夜盤' : ''}</span> <b class="${signClass(tx['11'])}">${numFmt(tx['6'], 0)}</b> <span class="${signClass(tx['11'])}">${pctFmt(tx['56'])}</span></span>` : '') +
       item(by.SOX, '費半') + item(by.TSM, '台積ADR') + '<span class="gb-more">國際盤 ›</span>';
     box.hidden = false;
+    // 早盤時段（含收盤後到夜盤開始前）打開 App 就順手把台指期早盤 1 分資料存手機，晚上國際盤切「早盤」才看得到；最多 5 分鐘存一次
+    const hm = tx ? new Date((Date.now() / 1000 + 28800) * 1000).getUTCHours() * 60 + new Date(Date.now() + 28800000).getUTCMinutes() : 0;
+    if (tx && hm >= 8 * 60 + 50 && hm < 15 * 60 && Date.now() - (GLB.daySaved || 0) > 300000) {
+      GLB.daySaved = Date.now();
+      GLB.q['TWF:TXF:FUTURES'] = Object.assign({}, GLB.q['TWF:TXF:FUTURES'], { price: tx['6'], chg: tx['11'], pct: tx['56'], prev: tx['21'], t: tx['200007'] });
+      glbLoadSess('TWF:TXF:FUTURES').catch(() => {});
+    }
   } catch (e) { /* 抓不到就不顯示 */ }
 }
 
