@@ -277,7 +277,7 @@ async function glbDrawChart(force) {
   el.innerHTML = '';
   el.style.height = vols.length ? '280px' : '230px';
   const chart = makeChart(el, {
-    timeScale: { borderColor: 'rgba(255,255,255,0.1)', timeVisible: true, secondsVisible: false, fixLeftEdge: true, fixRightEdge: true },
+    timeScale: { borderColor: 'rgba(255,255,255,0.1)', timeVisible: true, secondsVisible: false, minBarSpacing: 0.05 },
     handleScroll: false, handleScale: false,
   });
   const base = ref ?? pts[0].value;
@@ -287,10 +287,22 @@ async function glbDrawChart(force) {
     bottomLineColor: DOWN_COLOR, bottomFillColor1: 'rgba(31,163,99,0.05)', bottomFillColor2: 'rgba(31,163,99,0.30)', lineWidth: 2,
     priceFormat: { type: 'price', precision: dec, minMove: dec ? 0.01 : 1 },
   }, 0);
-  // 這一盤還沒走完的時間留白，像看盤軟體一樣看得出「走到哪裡了」
-  const data = pts.slice();
-  if (sess) for (let t = pts[pts.length - 1].time + 60; t <= sess[1] + 28800; t += 60) data.push({ time: t });
+  // 這一盤還沒走完的時間留白，像看盤軟體一樣看得出「走到哪裡了」：
+  // 另外放一條看不見的線，每分鐘一點鋪滿整個交易時段（圖表套件不認尾端的空白點），不參與價格縮放
+  const data = pts;
   s.setData(data);
+  let nPos = data.length;
+  if (sess) {
+    const pad = [];
+    for (let t = sess[0] + 28800; t <= sess[1] + 28800; t += 60) pad.push({ time: t, value: base });
+    const g = chart.addSeries(LightweightCharts.LineSeries, { color: 'rgba(0,0,0,0)', lineVisible: false, lastValueVisible: false, priceLineVisible: false,
+      crosshairMarkerVisible: false, autoscaleInfoProvider: () => null }, 0);
+    // 真實資料若有不在整分鐘的時間點，也要放進來，時間軸才不會錯位
+    const all = new Map(pad.map(p => [p.time, p]));
+    for (const p of pts) if (!all.has(p.time)) all.set(p.time, { time: p.time, value: base });
+    g.setData([...all.values()].sort((a, b) => a.time - b.time));
+    nPos = all.size;
+  }
   s.createPriceLine({ price: base, color: 'rgba(255,255,255,0.45)', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '參考' });
   let vs = null;
   if (vols.length) {
@@ -299,7 +311,7 @@ async function glbDrawChart(force) {
     chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
     vs.setData(vols);
   }
-  showAllBars(chart, data.length);
+  showAllBars(chart, nPos);
   GLB.chart = chart;
   // 按住圖：上面一行顯示那一分鐘的時間、價、量、漲跌
   const volU = k.startsWith('TWF:') ? ' 口' : '';
