@@ -135,14 +135,19 @@ function xgPreWindow(x) {
   const t = xgTpe();
   return t.wd >= 1 && t.wd <= 5 && t.hm >= 900 && (x.date || '').replace(/-/g, '') < t.ymd;
 }
-async function xgPreview(x) {
-  if (Xg.pre && Xg.pre.base === x.date && Date.now() - Xg.pre.at < 6e4) return Xg.pre;
+// maxAge：篩選頁每分鐘重算（6e4）；首頁那一行只要 5 分鐘內的就好（2026-12-14 v128 許願池「變超慢的」：
+// 原本每次切回 App 都向鉅亨要約 830 檔報價，跟自選清單的報價搶網路）
+async function xgPreview(x, maxAge = 6e4) {
+  if (Xg.pre && Xg.pre.base === x.date && Date.now() - Xg.pre.at < maxAge) return Xg.pre;
   if (Xg.preBusy) return Xg.preBusy;
   Xg.preBusy = (async () => {
     const p = await Mk.load('xgpre');
     if (!p || p.date !== x.date || !p.rows || !p.rows.length) return null;
     const R = p.rule, base = x.date.replace(/-/g, '');
-    const q = await cnyesQuotes(p.rows.map(r => ({ stock_id: r[0] })));
+    // v128：約 830 檔分 200 檔一組依序問（每組 4 批同時），不要一口氣 17 批，免得鉅亨拒絕、拖慢自選清單報價
+    const q = {};
+    const ids = p.rows.map(r => ({ stock_id: r[0] }));
+    for (let i = 0; i < ids.length; i += 200) { try { Object.assign(q, await cnyesQuotes(ids.slice(i, i + 200)) || {}); } catch (e) {} }
     const names = await Mk.dayMap().catch(() => new Map());
     const pun = new Map((x.punish || []).map(r => [r.id, r]));
     const out = { floor: [], wait: [], lz: [], bbu: [], bbd: [], punish: [] };
@@ -210,7 +215,7 @@ async function paintXgBar() {
   try { x = await Mk.load('xg'); } catch (e) { box.hidden = true; return; }
   let v = x, tag = `${x.date.slice(5).replace('-', '/')}`;
   if (xgPreWindow(x)) {
-    const p = await xgPreview(x);
+    const p = await xgPreview(x, Xg.pre && Xg.pre.closed ? 36e5 : 3e5);
     if (p) { v = p; tag = `暫定 ${p.time.slice(0, 5)}`; if (p.closed) tag = `${p.day.slice(4, 6)}/${p.day.slice(6, 8)} 試算`; }
   }
   let seen = '';
@@ -221,9 +226,10 @@ async function paintXgBar() {
   box.hidden = false;
 }
 $('#xg-bar') && $('#xg-bar').addEventListener('click', e => { e.stopPropagation(); openXiaoge(); });
-setTimeout(paintXgBar, 3000);
+// 開 App／切回來時晚一點再畫，先讓自選清單的報價跑完（v128）
+setTimeout(paintXgBar, 5000);
 setInterval(() => { if (!document.hidden && $('#screen-home') && $('#screen-home').classList.contains('active')) paintXgBar(); }, 5 * 60000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(paintXgBar, 1500); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(paintXgBar, 5000); });
 
 // 2026-12-07（許願池「小哥戰法資料沒有即時」）：清單價格原本是 xg.json 的收盤價（前一個交易日）。
 // 改成用鉅亨報價（Backend.quote，自選清單同一條路）蓋上「比篩選日新」的價格；盤中每 20 秒更新。

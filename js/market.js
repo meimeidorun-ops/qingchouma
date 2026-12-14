@@ -2,21 +2,45 @@
 // 資料：mk/day.json、inst.json、margin.json、scores.json（台股AI盯盤Agent/market_export.py 每個交易日 17:30、19:30、21:40 產生並部署，
 // 來源是證交所／櫃買官方公開資料）＋盤中即時報價直接問鉅亨。
 const Mk = {
-  cache: {}, stamp: {},
-  // 5 分鐘內重複用記憶體裡的；網址帶 5 分鐘一跳的參數，新檔上線最慢 5 分鐘看得到
+  cache: {}, stamp: {}, busy: {},
+  // 5 分鐘內重複用記憶體裡的；過了 5 分鐘再問一次伺服器，新檔上線最慢 5 分鐘看得到。
+  // 2026-12-14（v128，許願池「變超慢的」）：
+  //   ①同一個檔案同時被好幾處要（開 App 時清單、盤勢卡、定時檢查…）只下載一次（原本 844KB 的 inst.json 會同時下載兩次）；
+  //   ②網址不再帶時間參數、改用 no-cache 向伺服器確認：檔案沒變時伺服器只回「沒變」（幾乎 0 流量），
+  //     而且版本標記（ETag／Last-Modified）跟上一份一樣就沿用已解析好的資料，不重新解析（原本每 5 分鐘重新下載＋解析約 1.6MB）。
   async load(name) {
     const c = Mk.cache[name];
     if (c && Date.now() - c.at < 3e5) return c.data;
-    try {
-      const res = await fetch(`mk/${name}.json?t=${Math.floor(Date.now() / 3e5)}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      Mk.cache[name] = { at: Date.now(), data };
-      return data;
-    } catch (e) {
-      if (c) return c.data;  // 離線或暫時失敗：用上一份
-      throw e;
-    }
+    if (Mk.busy[name]) return Mk.busy[name];
+    Mk.busy[name] = (async () => {
+      try {
+        // 已有一份：先只問標頭（HEAD 不經過 SW、沒有內容），沒變就完全不用下載
+        if (c && c.tag) {
+          try {
+            const h = await fetch(`mk/${name}.json`, { method: 'HEAD', cache: 'no-cache' });
+            const ht = h.ok ? (h.headers.get('etag') || h.headers.get('last-modified') || '') : '';
+            if (ht && ht === c.tag) { c.at = Date.now(); return c.data; }
+          } catch (e) {}
+        }
+        const res = await fetch(`mk/${name}.json`, { cache: 'no-cache' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const tag = res.headers.get('etag') || res.headers.get('last-modified') || '';
+        if (c && tag && c.tag === tag) {
+          try { res.body && res.body.cancel(); } catch (e) {}
+          c.at = Date.now();
+          return c.data;
+        }
+        const data = await res.json();
+        Mk.cache[name] = { at: Date.now(), data, tag };
+        return data;
+      } catch (e) {
+        if (c) return c.data;  // 離線或暫時失敗：用上一份
+        throw e;
+      } finally {
+        delete Mk.busy[name];
+      }
+    })();
+    return Mk.busy[name];
   },
   async dayMap() {
     const d = await Mk.load('day');

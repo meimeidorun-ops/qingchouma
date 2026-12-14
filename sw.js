@@ -1,4 +1,4 @@
-const CACHE = 'qingchoumaka-v127';
+const CACHE = 'qingchoumaka-v128';
 const ASSETS = [
   './',
   'index.html',
@@ -58,7 +58,16 @@ self.addEventListener('fetch', (e) => {
   const key = isData ? url.origin + url.pathname : e.request;
   e.respondWith(
     fetch(e.request, { cache: 'no-cache' }).then(res => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(key, copy)); }
+      if (res.ok) {
+        const copy = res.clone();
+        // 2026-12-14（v128）：資料檔版本標記沒變就不重寫離線快取（原本每 5 分鐘把 inst／margin 約 1.5MB 重寫一次）
+        const tag = res.headers.get('etag') || res.headers.get('last-modified');
+        caches.open(CACHE).then(c => (isData && tag ? c.match(key) : Promise.resolve(null)).then(old => {
+          const ot = old && (old.headers.get('etag') || old.headers.get('last-modified'));
+          if (ot && ot === tag) return;
+          return c.put(key, copy);
+        })).catch(() => {});
+      }
       return res;
     // 離線：用快取；只有「開頁面」才退回 index.html（資料檔 .json 不可以拿 HTML 頂替，會變成解析錯誤）
     }).catch(() => caches.match(key).then(c => c || (e.request.mode === 'navigate' ? caches.match('index.html') : Response.error())))
