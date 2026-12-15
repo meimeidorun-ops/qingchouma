@@ -949,3 +949,25 @@ body {
 .gh-when { font-size: 11px; margin-top: 2px; }
 .glb-hero .up, .glb-hero b.up { color: #e6413c; } .glb-hero .down, .glb-hero b.down { color: #1fa363; }
 #glb-kl-info .up { color: #e6413c; } #glb-kl-info .down { color: #1fa363; }
+/* ===== 首頁上方精簡 #home-tools（v132，js/mktcard.js）：盤勢卡只留加權，其他變 topbar 圖示 ===== */
+#screen-home .topbar { gap: 4px; padding-top: 6px; padding-bottom: 6px; }
+.home-tools { display: flex; gap: 2px; margin-left: auto; }
+.ht-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 42px; min-height: 42px; padding: 2px 3px; border: 0; background: transparent; color: var(--text-dim); cursor: pointer; border-radius: 10px; -webkit-tap-highlight-color: transparent; }
+.ht-btn:active, .ht-btn.on { background: rgba(255,255,255,0.08); }
+.ht-btn.on .ht-t { color: var(--accent2, #4dd0e1); }
+.ht-ic { position: relative; font-size: 19px; line-height: 22px; }
+.ht-t { font-size: 12px; line-height: 14px; white-space: nowrap; }
+.ht-btn.off { opacity: .4; }
+.ht-dot { position: absolute; top: -1px; right: -5px; width: 8px; height: 8px; border-radius: 50%; display: none; }
+.ht-dot.up { display: block; background: #e6413c; }
+.ht-dot.down { display: block; background: #1fa363; }
+.ht-dot.gold { display: block; background: #ffd166; box-shadow: 0 0 6px rgba(255,209,102,.8); }
+.home-compact .topbar .spacer { display: none; }
+.home-compact .search-box { display: none; }
+.home-compact.search-open .search-box { display: block; padding-top: 6px; padding-bottom: 6px; }
+.home-compact .mkt-card > div:not(.idx-bar) { display: none !important; }
+.home-compact .mc-toggle { display: none !important; }
+.home-compact .wl-bar { flex-wrap: wrap; row-gap: 2px; }
+.home-compact .wl-updated { flex: 1 0 100%; text-align: left; min-height: 0; }
+.ht-toast { position: fixed; left: 50%; top: calc(70px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); background: rgba(20,28,48,.95); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 8px 14px; font-size: 13px; z-index: 300; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.ht-toast.show { opacity: 1; }.home-compact.search-open .search-results { top: calc(106px + env(safe-area-inset-top, 0px)); }

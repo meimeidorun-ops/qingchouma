@@ -1,50 +1,97 @@
-// 首頁「今日盤勢卡」#mkt-card（2026-12-02，前端 v93）
-// 把原本四條（#idx-bar 大盤、#temp-bar 溫度、#glb-bar 國際盤、#rep-bar 盤後報告）包成一張卡。
-// 各條的程式（market.js／temp.js／global.js／report.js）完全不動，它們照舊自己設 hidden。
-// 收合時（預設）只顯示：大盤＋依時段挑一條（平日 13:30 前＝國際盤，之後與假日＝盤後報告；那條沒資料就換另一條）。
-// 收合狀態存 localStorage.mc_open（'1'＝展開）。
+// 首頁上方精簡（2026-12-15，前端 v132；許願池 change「個股一次只能看到三檔股票，把上排一些功能變成圖示，要用的時候再去點，只留加權指數」）
+// 盤勢卡 #mkt-card 只留 #idx-bar（加權／櫃買）。搜尋、週MACD、小哥、國際盤、溫度、盤後報告 → topbar 右邊一排小圖示 #home-tools。
+// 各條（#wk-bar #xg-bar #glb-bar #temp-bar #rep-bar）的程式完全不動，照舊在背景更新內容、設 hidden；
+// 圖示點了＝觸發那條原本的 click（開對應畫面）。那條沒資料（hidden／空白）時圖示變淡、點了顯示「還沒有資料」。
+// 圖示上的小點：週K＝紅／綠（週MACD 柱色）、小哥＝金點（有沒看過的新名單）、報告＝金點（自選有命中）。
+// 搜尋：點 🔍 展開搜尋框並 focus；搜尋框空白且失去焦點時收回。
+// 想回到舊版（整條都顯示）：localStorage.home_full='1'。
 (function () {
+  const home = document.getElementById('screen-home');
   const card = document.getElementById('mkt-card');
   const btn = document.getElementById('mc-toggle');
-  if (!card || !btn) return;
-  const ids = ['idx-bar', 'temp-bar', 'glb-bar', 'rep-bar'];
-  const names = { 'temp-bar': '溫度', 'glb-bar': '國際盤', 'rep-bar': '盤後報告' };
-  let open = false;
-  try { open = localStorage.getItem('mc_open') === '1'; } catch (e) {}
+  const topbar = home && home.querySelector('.topbar');
+  if (!home || !card || !topbar) return;
+  let full = false;
+  try { full = localStorage.getItem('home_full') === '1'; } catch (e) {}
+  if (btn) btn.hidden = true;
 
   function hasData(id) { const el = document.getElementById(id); return !!(el && !el.hidden && el.textContent.trim()); }
 
-  function pickKeep() {
-    const now = new Date(Date.now() + (480 + new Date().getTimezoneOffset()) * 60000); // 台北時間
-    const wd = now.getDay(), hm = now.getHours() * 100 + now.getMinutes();
-    const order = (wd >= 1 && wd <= 5 && hm < 1330) ? ['glb-bar', 'rep-bar', 'temp-bar'] : ['rep-bar', 'glb-bar', 'temp-bar'];
-    return order.find(hasData) || null;
+  if (full) {  // 舊版：全部展開
+    card.classList.remove('collapsed');
+    const upd = () => { card.hidden = !['idx-bar', 'wk-bar', 'xg-bar', 'temp-bar', 'glb-bar', 'rep-bar'].some(hasData); };
+    new MutationObserver(upd).observe(card, { subtree: true, attributes: true, attributeFilter: ['hidden'], childList: true });
+    upd();
+    return;
   }
 
-  function apply() {
-    const keep = pickKeep();
-    card.classList.toggle('collapsed', !open);
-    ids.forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.classList.toggle('mc-keep', id === 'idx-bar' || id === keep);
-    });
-    const hidden = ids.filter(id => id !== 'idx-bar' && id !== keep && hasData(id)).map(id => names[id]);
-    btn.hidden = !open && !hidden.length;
-    btn.textContent = open ? '▴ 收合' : '▾ ' + hidden.join('・');
-    card.hidden = !ids.some(hasData);
-  }
+  home.classList.add('home-compact');
+  card.classList.remove('collapsed');
 
-  btn.addEventListener('click', e => {
-    e.stopPropagation();
-    open = !open;
-    try { localStorage.setItem('mc_open', open ? '1' : '0'); } catch (err) {}
-    apply();
+  const TOOLS = [
+    { k: 'search', ic: '🔍', t: '搜尋' },
+    { k: 'wk-bar', ic: '📈', t: '週K', why: '週MACD' },
+    { k: 'xg-bar', ic: '🧭', t: '小哥', why: '小哥戰法' },
+    { k: 'glb-bar', ic: '🌐', t: '國際', why: '國際盤' },
+    { k: 'temp-bar', ic: '🌡', t: '溫度', why: '盤勢溫度' },
+    { k: 'rep-bar', ic: '📋', t: '報告', why: '盤後報告' },
+  ];
+  const box = document.createElement('div');
+  box.className = 'home-tools';
+  box.id = 'home-tools';
+  box.innerHTML = TOOLS.map(x => `<button type="button" class="ht-btn" data-k="${x.k}" aria-label="${x.why || x.t}"><span class="ht-ic">${x.ic}<i class="ht-dot"></i></span><span class="ht-t">${x.t}</span></button>`).join('');
+  const spacer = topbar.querySelector('.spacer');
+  topbar.insertBefore(box, spacer ? spacer.nextSibling : null);
+
+  // ---- 搜尋框：預設收起，點 🔍 才出來
+  const sbox = home.querySelector('.search-box');
+  const sinp = document.getElementById('search-input');
+  function setSearch(on) {
+    home.classList.toggle('search-open', on);
+    box.querySelector('[data-k="search"]').classList.toggle('on', on);
+    if (on && sinp) setTimeout(() => sinp.focus(), 30);
+  }
+  if (sinp) sinp.addEventListener('blur', () => {
+    setTimeout(() => { if (!sinp.value.trim() && document.activeElement !== sinp) setSearch(false); }, 200);
   });
 
-  // 各條自己更新內容／hidden 時跟著重算（不輪詢）
+  function toast(msg) {
+    let el = document.getElementById('ht-toast');
+    if (!el) { el = document.createElement('div'); el.id = 'ht-toast'; el.className = 'ht-toast'; document.body.appendChild(el); }
+    el.textContent = msg; el.classList.add('show');
+    clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+
+  box.addEventListener('click', e => {
+    const b = e.target.closest('.ht-btn');
+    if (!b) return;
+    e.stopPropagation();
+    const k = b.dataset.k;
+    if (k === 'search') { setSearch(!home.classList.contains('search-open')); return; }
+    const el = document.getElementById(k);
+    if (!hasData(k)) { const x = TOOLS.find(t => t.k === k); toast(`${x.why}還沒有資料，稍後再試`); return; }
+    el.click();
+  });
+
+  // ---- 圖示狀態（跟著各條內容變）
+  function apply() {
+    TOOLS.forEach(x => {
+      if (x.k === 'search') return;
+      const b = box.querySelector(`[data-k="${x.k}"]`);
+      const el = document.getElementById(x.k);
+      const ok = hasData(x.k);
+      b.classList.toggle('off', !ok);
+      let dot = '';
+      if (ok && x.k === 'wk-bar') dot = el.querySelector('b.up') ? 'up' : el.querySelector('b.down') ? 'down' : '';
+      if (ok && x.k === 'xg-bar' && el.querySelector('.xg-new')) dot = 'gold';
+      if (ok && x.k === 'rep-bar' && el.querySelector('.rep-hit')) dot = 'gold';
+      b.querySelector('.ht-dot').className = 'ht-dot' + (dot ? ' ' + dot : '');
+      b.title = ok ? el.textContent.replace(/\s+/g, ' ').trim() : `${x.why}：還沒有資料`;
+    });
+    card.hidden = !hasData('idx-bar');
+  }
   let t = 0;
   const mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(apply, 50); });
-  ids.forEach(id => { const el = document.getElementById(id); if (el) mo.observe(el, { attributes: true, attributeFilter: ['hidden'], childList: true }); });
-  setInterval(apply, 60000); // 跨過 13:30 時換條
+  mo.observe(card, { subtree: true, attributes: true, attributeFilter: ['hidden', 'class'], childList: true, characterData: true });
   apply();
 })();
