@@ -421,10 +421,10 @@ function klineInfo(chart, el, rows, o) {
       `<span>高 <b class="${cls(prev ? r.max - prev : 0)}">${f(r.max)}</b></span>` +
       `<span>低 <b class="${cls(prev ? r.min - prev : 0)}">${f(r.min)}</b></span>` +
       `<span>${isLive ? '現價' : '收'} <b class="${c}">${f(r.close)}</b></span>` +
+      (o.compact ? '<span class="kli-br"></span>' : '') +
       (chg != null ? `<span class="${c}">${o.compact ? (chg > 0 ? '▲' : chg < 0 ? '▼' : '') + f(Math.abs(chg)) : (chg > 0 ? '+' : '') + f(chg)}（${pct > 0 ? '+' : ''}${f(pct)}%）</span>` : '') +
       // 2026-12-17：compact（個股 K 線，仿籌碼K線）＝量、法人、主力、融資、大戶改放副圖標籤；均線換到第二行
       (o.compact || o.volUnit === '' ? '' : `<span>量 ${f(r.Trading_Volume / 1000, o.volUnit === '億' ? 0 : 0)} ${o.volUnit}</span>`) +
-      (o.compact ? '<span class="kli-br"></span>' : '') +
       o.maList.map(m => m.v[i] != null ? `<span style="color:${m.color}">${m.label || 'MA' + m.n} ${f(m.v[i])}</span>` : '').join('') +
       (inst != null && !o.compact ? `<span>法人 <b class="${cls(inst)}">${inst > 0 ? '+' : ''}${f(inst, 0)}</b> ${o.volUnit === '億' ? '億' : '張'}</span>` : '') +
       (mainBy.has(r.date) && !o.compact ? `<span>主力 <b class="${cls(mainBy.get(r.date))}">${mainBy.get(r.date) > 0 ? '+' : ''}${f(mainBy.get(r.date), 0)}</b> 張</span>` : '') +
