@@ -11,7 +11,9 @@ const DOWN_COLOR = '#1fa363'; // green = down / sell
 function disposeChart(container) {
   if (container._qcRo) container._qcRo.disconnect();
   if (container._qcChart) { try { container._qcChart.remove(); } catch (e) {} }
+  if (container._qcRo2) container._qcRo2.disconnect();
   container._qcRo = null;
+  container._qcRo2 = null;
   container._qcChart = null;
 }
 
@@ -141,6 +143,13 @@ function renderKLine(container, priceRows, opts = {}) {
   const closes = priceRows.map(r => r.close);
   const highs = priceRows.map(r => r.max);
   const lows = priceRows.map(r => r.min);
+  // 2026-12-17（許願池「可以改成這樣」，仿籌碼K線）：opts.paneLabels＝每個副圖左上角一個標籤（名稱＋數值，跟十字線那根變）；
+  // 副圖 series 頂端留 22% 給標籤，免得蓋住柱子。只有個股 K 線開，大盤／國際照舊。
+  const PL = !!opts.paneLabels;
+  const subs = [];
+  const plTop = (idx, id = 'right') => { if (PL) { try { chart.priceScale(id, idx).applyOptions({ scaleMargins: { top: 0.24, bottom: 0.02 } }); } catch (e) {} } };
+  const nf = (v, d = 0) => v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const sg = (v, d = 0) => v == null || !isFinite(v) ? '—' : `<b class="${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : ''}${nf(v, d)}</b>`;
 
   // ---- Pane 0: candles + MA5/MA20 + optional Bollinger Bands ----
   const candleSeries = chart.addSeries(LightweightCharts.CandlestickSeries, {
@@ -194,6 +203,8 @@ function renderKLine(container, priceRows, opts = {}) {
       value: r.Trading_Volume / 1000,
       color: r.close >= r.open ? 'rgba(230,65,60,0.5)' : 'rgba(31,163,99,0.5)',
     })));
+    plTop(1);
+    subs.push({ pane: 1, name: '成交量', val: i => `<b>${nf(priceRows[i].Trading_Volume / 1000)}</b> ${opts.volUnit || '張'}` });
   }
 
   let paneIdx = opts.noVol ? 1 : 2;
@@ -207,7 +218,12 @@ function renderKLine(container, priceRows, opts = {}) {
     let cum = 0;
     const cumSeries = chart.addSeries(LightweightCharts.LineSeries, { color: '#f2c744', lineWidth: 2, priceLineVisible: false, lastValueVisible: false, priceScaleId: 'inst-cum' }, paneIdx);
     chart.priceScale('inst-cum', paneIdx).applyOptions({ scaleMargins: { top: 0.1, bottom: 0.1 } });
-    cumSeries.setData(dts.map(d => { cum += byDate.get(d); return { time: d, value: cum }; }));
+    const cumBy = new Map();
+    cumSeries.setData(dts.map(d => { cum += byDate.get(d); cumBy.set(d, cum); return { time: d, value: cum }; }));
+    if (PL) {
+      plTop(paneIdx); plTop(paneIdx, 'inst-cum');
+      subs.push({ pane: paneIdx, name: '法人', val: i => { const d = priceRows[i].date; return byDate.has(d) ? `${sg(byDate.get(d))} 張<span class="dim">・累計 </span>${sg(cumBy.get(d))}` : '<span class="dim">—</span>'; } });
+    }
     paneIdx++;
   }
 
@@ -216,6 +232,11 @@ function renderKLine(container, priceRows, opts = {}) {
   if (opts.showMain && mainRows.length) {
     const ms = chart.addSeries(LightweightCharts.HistogramSeries, { priceFormat: { type: 'volume' } }, paneIdx);
     ms.setData(mainRows.map(r => ({ time: r.date, value: r.net, color: r.net >= 0 ? 'rgba(255,143,171,0.85)' : 'rgba(62,230,255,0.75)' })));
+    if (PL) {
+      const mBy = new Map(mainRows.map(r => [r.date, r.net]));
+      plTop(paneIdx);
+      subs.push({ pane: paneIdx, name: '主力', val: i => mBy.has(priceRows[i].date) ? `${sg(mBy.get(priceRows[i].date))} 張` : '<span class="dim">近 20 日才有</span>' });
+    }
     paneIdx++;
   }
 
@@ -227,6 +248,11 @@ function renderKLine(container, priceRows, opts = {}) {
     const balSeries = chart.addSeries(LightweightCharts.LineSeries, { color: '#e0a3ff', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, priceFormat: { type: 'volume' } }, paneIdx);
     balSeries.setData(marginRows.filter(r => r.bal != null).map(r => ({ time: r.date, value: r.bal })));
     chart.priceScale('mg-chg', paneIdx).applyOptions({ visible: false, scaleMargins: { top: 0.55, bottom: 0 } });
+    if (PL) {
+      const gBy = new Map(marginRows.map(r => [r.date, r]));
+      plTop(paneIdx);
+      subs.push({ pane: paneIdx, name: '融資', val: i => { const m = gBy.get(priceRows[i].date); return m && m.bal != null ? `<b>${nf(m.bal)}</b> 張${m.chg != null ? `（${sg(m.chg)}）` : ''}` : '<span class="dim">—</span>'; } });
+    }
     paneIdx++;
   }
 
@@ -235,6 +261,11 @@ function renderKLine(container, priceRows, opts = {}) {
     const hr = holdingRows.filter(r => r.date >= dates[0]);
     const holdSeries = chart.addSeries(LightweightCharts.LineSeries, { color: '#7aa2f7', lineWidth: 2, lineType: 1, pointMarkersVisible: true, priceFormat: { type: 'price', precision: 2, minMove: 0.01 } }, paneIdx);
     holdSeries.setData((hr.length ? hr : holdingRows.slice(-1)).map(r => ({ time: r.date, value: r.percent })));
+    if (PL) {
+      const hs = holdingRows.slice().sort((a, b) => a.date < b.date ? -1 : 1);
+      plTop(paneIdx);
+      subs.push({ pane: paneIdx, name: '大戶', val: i => { const d = priceRows[i].date; let h = null; for (const x of hs) { if (x.date <= d) h = x; else break; } return h ? `<b>${nf(h.percent, 2)}</b>%<span class="dim">（${String(h.date).slice(5)} 週）</span>` : '<span class="dim">—</span>'; } });
+    }
     paneIdx++;
   }
 
@@ -245,11 +276,14 @@ function renderKLine(container, priceRows, opts = {}) {
     const dSeries = chart.addSeries(LightweightCharts.LineSeries, { color: '#7aa2f7', lineWidth: 1 }, paneIdx);
     kSeries.setData(seriesLine(dates, k));
     dSeries.setData(seriesLine(dates, d));
+    if (PL) { plTop(paneIdx); subs.push({ pane: paneIdx, name: 'KD', sel: true, val: i => `<span style="color:#e6413c">K ${nf(k[i], 2)}</span> <span style="color:#7aa2f7">D ${nf(d[i], 2)}</span>` }); }
     paneIdx++;
   } else if (indicator === 'rsi') {
     const rsiS = chart.addSeries(LightweightCharts.LineSeries, { color: '#ffd166', lineWidth: 1, priceFormat: { type: 'price', precision: 1, minMove: 0.1 } }, paneIdx);
-    rsiS.setData(seriesLine(dates, computeRSI(closes, 14)));
+    const rsiV = computeRSI(closes, 14);
+    rsiS.setData(seriesLine(dates, rsiV));
     [70, 30].forEach(v => rsiS.createPriceLine({ price: v, color: v === 70 ? 'rgba(255,77,94,0.5)' : 'rgba(25,211,140,0.5)', lineWidth: 1, lineStyle: 2, axisLabelVisible: true }));
+    if (PL) { plTop(paneIdx); subs.push({ pane: paneIdx, name: 'RSI', sel: true, val: i => `<span style="color:#ffd166">RSI14 ${nf(rsiV[i], 1)}</span>` }); }
     paneIdx++;
   } else if (indicator === 'macd') {
     const { macd, signal, hist } = computeMACD(closes);
@@ -259,6 +293,7 @@ function renderKLine(container, priceRows, opts = {}) {
     const signalSeries = chart.addSeries(LightweightCharts.LineSeries, { color: '#7aa2f7', lineWidth: 1 }, paneIdx);
     macdSeries.setData(seriesLine(dates, macd));
     signalSeries.setData(seriesLine(dates, signal));
+    if (PL) { plTop(paneIdx); subs.push({ pane: paneIdx, name: 'MACD', sel: true, val: i => `<span style="color:#f2c744">DIF ${nf(macd[i], 2)}</span> <span style="color:#7aa2f7">MACD ${nf(signal[i], 2)}</span> OSC ${sg(hist[i], 2)}` }); }
     paneIdx++;
   }
 
@@ -266,8 +301,94 @@ function renderKLine(container, priceRows, opts = {}) {
   if (opts.visibleBars) chart._window = opts.visibleBars;
   showAllBars(chart, priceRows.length);
   if (opts.infoEl) klineInfo(chart, opts.infoEl, priceRows, { maList, instRows, showInst, volUnit: opts.noVol ? '' : (opts.volUnit || '張'), intraday, liveLast: opts.liveLast,
-    marginRows: opts.showMargin ? marginRows : [], holdingRows: showHolding ? holdingRows : [], mainRows: opts.showMain ? mainRows : [], patterns, mainCost: mc });
+    marginRows: opts.showMargin ? marginRows : [], holdingRows: showHolding ? holdingRows : [], mainRows: opts.showMain ? mainRows : [], patterns, mainCost: mc, compact: PL });
+  if (PL || opts.hiLo) { try { klOverlay(chart, container, candleSeries, priceRows, subs, opts); } catch (e) { /* 疊層失敗不影響 K 線 */ } }
   return chart;
+}
+
+// 2026-12-17（許願池「可以改成這樣」，仿籌碼K線）：K 線上面的 HTML 疊層
+// ①副圖左上角標籤（subs：{pane, name, sel, val(i)}；跟十字線那根變，沒選時＝最新一根）；sel＝指標副圖，名稱可下拉切換（原生 select，透明疊在字上）
+// ②opts.hiLo：主圖標出「目前畫面內」最高價（K 棒高點）與最低價（低點），左右滑／縮放時重算；靠右半邊時字放在 K 棒左邊、箭頭朝右
+// 疊層 pointer-events:none，只有 select 吃得到點擊（不搶長按十字線）
+const KL_IND_OPTS = [['', '無指標'], ['kd', 'KD'], ['macd', 'MACD'], ['rsi', 'RSI']];
+function klOverlay(chart, container, candle, rows, subs, opts) {
+  if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
+  const lay = document.createElement('div');
+  lay.className = 'kl-ovl';
+  container.appendChild(lay);
+  const n = rows.length;
+  const noInd = !subs.some(s => s.sel);
+  const selHtml = cur => `<select aria-label="切換指標">${KL_IND_OPTS.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+  const labs = subs.map((s, k) => {
+    const el = document.createElement('div');
+    el.className = 'kl-pl';
+    const cur = { KD: 'kd', MACD: 'macd', RSI: 'rsi' }[s.name] || '';
+    // 沒開指標時，第一個副圖（成交量）後面多一個「＋指標 ▾」，不用捲到圖下面找按鈕
+    const add = noInd && k === 0 && opts.onIndicator ? `<span class="kl-pl-n kl-pl-add">＋指標 ▾${selHtml('')}</span>` : '';
+    el.innerHTML = `<span class="kl-pl-n">${s.sel && opts.onIndicator ? `${s.name} ▾${selHtml(cur)}` : s.name}</span><span class="kl-pl-v"></span>${add}`;
+    const sel = el.querySelector('select');
+    if (sel) sel.addEventListener('change', () => opts.onIndicator(sel.value));
+    lay.appendChild(el);
+    return { s, el, v: el.querySelector('.kl-pl-v') };
+  });
+  let shown = -2;
+  const paintVals = i => {
+    if (i === shown || !n) return;
+    shown = i;
+    for (const L of labs) { try { L.v.innerHTML = L.s.val(i); } catch (e) { L.v.textContent = ''; } }
+  };
+  const idx = new Map(rows.map((r, i) => [String(r.date), i]));
+  paintVals(n - 1);
+  if (labs.length) chart.subscribeCrosshairMove(p => { const i = p && p.time != null ? idx.get(String(p.time)) : undefined; paintVals(i == null ? n - 1 : i); });
+
+  // 每個 pane 在容器裡的位置（pane.getHTMLElement 沒有就用高度累加＋1px 分隔線）
+  const paneBox = k => {
+    const panes = chart.panes();
+    const cr = container.getBoundingClientRect();
+    const pe = panes[k] && panes[k].getHTMLElement ? panes[k].getHTMLElement() : null;
+    if (pe) { const r = pe.getBoundingClientRect(); if (r.height > 0) return { top: r.top - cr.top, left: r.left - cr.left, h: r.height }; }
+    let top = 0; for (let j = 0; j < k; j++) top += (panes[j] ? panes[j].getHeight() : 0) + 1;
+    return { top, left: 4, h: panes[k] ? panes[k].getHeight() : 0 };
+  };
+  let hi = null, lo = null;
+  if (opts.hiLo) {
+    hi = document.createElement('div'); lo = document.createElement('div');
+    hi.className = lo.className = 'kl-hl';
+    lay.appendChild(hi); lay.appendChild(lo);
+  }
+  const fmt = v => Number(v).toLocaleString('zh-TW', { minimumFractionDigits: v >= 1000 ? 0 : 2, maximumFractionDigits: v >= 1000 ? 0 : 2 });
+  const place = () => {
+    if (!container.isConnected) return;
+    for (const L of labs) { const b = paneBox(L.s.pane); L.el.style.top = `${b.top + 2}px`; L.el.style.left = `${b.left + 6}px`; L.el.style.display = b.h > 24 ? '' : 'none'; }
+    if (!hi || !n) return;
+    const ts = chart.timeScale(), r = ts.getVisibleLogicalRange();
+    if (!r) return;
+    const a = Math.max(0, Math.ceil(r.from)), z = Math.min(n - 1, Math.floor(r.to));
+    if (z < a) { hi.style.display = lo.style.display = 'none'; return; }
+    let ih = a, il = a;
+    for (let i = a; i <= z; i++) { if (rows[i].max > rows[ih].max) ih = i; if (rows[i].min < rows[il].min) il = i; }
+    const b0 = paneBox(0), w = ts.width();
+    const put = (el, i, price, up) => {
+      const x = ts.logicalToCoordinate(i), y = candle.priceToCoordinate(price);
+      if (x == null || y == null || y < 0 || y > b0.h) { el.style.display = 'none'; return; }
+      const right = x > w * 0.6;
+      el.textContent = right ? `${fmt(price)} →` : `← ${fmt(price)}`;
+      el.style.display = '';
+      el.style.left = `${b0.left + x + (right ? -4 : 4)}px`;
+      el.style.top = `${b0.top + y + (up ? -2 : 2)}px`;
+      el.style.transform = `translate(${right ? '-100%' : '0'}, ${up ? '-100%' : '0'})`;
+    };
+    put(hi, ih, rows[ih].max, true);
+    put(lo, il, rows[il].min, false);
+  };
+  let tmr = null;
+  const later = (ms = 40) => { clearTimeout(tmr); tmr = setTimeout(place, ms); };
+  chart.timeScale().subscribeVisibleLogicalRangeChange(() => later());
+  if (container._qcRo2) container._qcRo2.disconnect();
+  container._qcRo2 = new ResizeObserver(() => later(60));
+  container._qcRo2.observe(container);
+  requestAnimationFrame(() => place());
+  later(120); setTimeout(place, 500);
 }
 
 // 2026-11-10：K 線上方資訊列。手指長按 K 線（或滑鼠移上去）→ 顯示那一根的日期、開高低收、漲跌、量、MA、法人；
@@ -300,15 +421,17 @@ function klineInfo(chart, el, rows, o) {
       `<span>高 <b class="${cls(prev ? r.max - prev : 0)}">${f(r.max)}</b></span>` +
       `<span>低 <b class="${cls(prev ? r.min - prev : 0)}">${f(r.min)}</b></span>` +
       `<span>${isLive ? '現價' : '收'} <b class="${c}">${f(r.close)}</b></span>` +
-      (chg != null ? `<span class="${c}">${chg > 0 ? '+' : ''}${f(chg)}（${pct > 0 ? '+' : ''}${f(pct)}%）</span>` : '') +
-      (o.volUnit === '' ? '' : `<span>量 ${f(r.Trading_Volume / 1000, o.volUnit === '億' ? 0 : 0)} ${o.volUnit}</span>`) +
+      (chg != null ? `<span class="${c}">${o.compact ? (chg > 0 ? '▲' : chg < 0 ? '▼' : '') + f(Math.abs(chg)) : (chg > 0 ? '+' : '') + f(chg)}（${pct > 0 ? '+' : ''}${f(pct)}%）</span>` : '') +
+      // 2026-12-17：compact（個股 K 線，仿籌碼K線）＝量、法人、主力、融資、大戶改放副圖標籤；均線換到第二行
+      (o.compact || o.volUnit === '' ? '' : `<span>量 ${f(r.Trading_Volume / 1000, o.volUnit === '億' ? 0 : 0)} ${o.volUnit}</span>`) +
+      (o.compact ? '<span class="kli-br"></span>' : '') +
       o.maList.map(m => m.v[i] != null ? `<span style="color:${m.color}">${m.label || 'MA' + m.n} ${f(m.v[i])}</span>` : '').join('') +
-      (inst != null ? `<span>法人 <b class="${cls(inst)}">${inst > 0 ? '+' : ''}${f(inst, 0)}</b> ${o.volUnit === '億' ? '億' : '張'}</span>` : '') +
-      (mainBy.has(r.date) ? `<span>主力 <b class="${cls(mainBy.get(r.date))}">${mainBy.get(r.date) > 0 ? '+' : ''}${f(mainBy.get(r.date), 0)}</b> 張</span>` : '') +
+      (inst != null && !o.compact ? `<span>法人 <b class="${cls(inst)}">${inst > 0 ? '+' : ''}${f(inst, 0)}</b> ${o.volUnit === '億' ? '億' : '張'}</span>` : '') +
+      (mainBy.has(r.date) && !o.compact ? `<span>主力 <b class="${cls(mainBy.get(r.date))}">${mainBy.get(r.date) > 0 ? '+' : ''}${f(mainBy.get(r.date), 0)}</b> 張</span>` : '') +
       // 主力買進均價：只在最新一根顯示（「現價差距」對歷史那根沒意義）；不上紅綠色
       (o.mainCost && i === rows.length - 1 && !o.intraday ? `<span style="color:#ff8fab">主力均價 ${f(o.mainCost.avg)}（${isLive ? '現價' : '收盤'}${r.close >= o.mainCost.avg ? '高' : '低'} ${f(Math.abs(r.close / o.mainCost.avg - 1) * 100, 1)}%）</span>` : '') +
-      (() => { const m = mgBy.get(r.date); return m && m.bal != null ? `<span class="kli-mg">融資 ${f(m.bal, 0)} 張${m.chg != null ? `（<b class="${cls(m.chg)}">${m.chg > 0 ? '+' : ''}${f(m.chg, 0)}</b>）` : ''}</span>` : ''; })() +
-      (() => { if (o.intraday || !hold.length) return ''; const h = holdAt(String(r.date)); return h ? `<span class="kli-hold">大戶 ${f(h.percent)}%<span class="dim">（${h.date.slice(5)} 週）</span></span>` : ''; })() +
+      (() => { const m = mgBy.get(r.date); return m && m.bal != null && !o.compact ? `<span class="kli-mg">融資 ${f(m.bal, 0)} 張${m.chg != null ? `（<b class="${cls(m.chg)}">${m.chg > 0 ? '+' : ''}${f(m.chg, 0)}</b>）` : ''}</span>` : ''; })() +
+      (() => { if (o.intraday || !hold.length || o.compact) return ''; const h = holdAt(String(r.date)); return h ? `<span class="kli-hold">大戶 ${f(h.percent)}%<span class="dim">（${h.date.slice(5)} 週）</span></span>` : ''; })() +
       (patBy.has(String(r.date)) ? `<span class="kli-pat">型態：${patBy.get(String(r.date))}</span>` : '');
   };
   // 2026-12-11：資訊列高度先「預留」成最高那根的高度，拖十字線時行數變了也不會把下面的圖推上推下；

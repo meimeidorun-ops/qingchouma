@@ -1151,6 +1151,14 @@ function paintVolumeProfile() {
     <p class="hint" style="padding:4px 16px 14px">最密集價位約 <b>${numFmt(lo + (peakK + 0.5) * step, 2)}</b>（金框）；目前 ${numFmt(last, 2)}（亮框）。目前價格<b>以上</b>的成交量占 ${above.toFixed(0)}%：綠色＝在這些價位買進、現在還沒解套的量（上方賣壓），紅色＝成本比現價低的量。用日 K 估算，不是真實的逐筆持股成本。</p>`;
 }
 
+// 2026-12-17（許願池「可以改成這樣」，仿籌碼K線）：個股 K 線的副圖標籤、畫面內最高／最低價、指標下拉
+// 關掉（回舊樣子）：localStorage.kl_look='0'
+function klLook() {
+  let off = false; try { off = localStorage.getItem('kl_look') === '0'; } catch (e) {}
+  if (off) return {};
+  return { paneLabels: true, hiLo: true, onIndicator: v => { const b = document.querySelector(`#kline-layers [data-indicator="${v}"]`); if (b) b.click(); } };
+}
+
 function redrawKline(keepRange = false) {
   const container = $('#chart-kline');
   if (!klineData.price.length) return;
@@ -1167,13 +1175,13 @@ function redrawKline(keepRange = false) {
   const per = klPeriod();
   if (per) {
     charts.kline = renderKLine(container, klineData.price, { showInst: false, indicator: klInd(), maList: per.ma, visibleBars: per.show,
-      infoEl: $('#kl-info'), liveLast: twMarketOpen() });
+      infoEl: $('#kl-info'), liveLast: twMarketOpen(), ...klLook() });
     paintVolumeProfile();
     const lg = $('#kl-legend');
     if (lg) {
       const last = klineData.price[klineData.price.length - 1], md = d => d.slice(5).replace('-', '/');
       const open = per.kind === 'w' ? (typeof ixWeekClosed === 'function' && !ixWeekClosed(last)) : last.end.slice(0, 7).replace('-', '') === twToday().slice(0, 6);
-      lg.innerHTML = per.ma.map(m => `<span><span class="dot" style="background:${m.color}"></span>${m.label}</span>`).join('') +
+      lg.innerHTML = (klLook().paneLabels ? '' : per.ma.map(m => `<span><span class="dot" style="background:${m.color}"></span>${m.label}</span>`).join('')) +
         `<span class="dim">一根＝一${per.name}；最右邊＝${md(last.date)}～${md(last.end)}${open ? `（本${per.name}還沒收完，數字會變）` : ''}；週月K 不疊法人、主力等每日資料；價格未還原除權息</span>`;
     }
     if (range && charts.kline) { try { charts.kline.timeScale().setVisibleLogicalRange(range); } catch (e) {} }
@@ -1199,6 +1207,7 @@ function redrawKline(keepRange = false) {
     visibleBars: klineInterval === '1d' ? (klineFull ? klineData.win : Math.min(klineData.win || KL_ZOOM_BARS, KL_ZOOM_BARS)) : { '60m': 40, '5m': 66 }[klineInterval],
     infoEl: $('#kl-info'),
     liveLast: klineInterval === '1d' && twMarketOpen(),
+    ...klLook(),
   });
   paintVolumeProfile();
   // 預設放大時區間按鈕都不亮（畫面不是那整段）；按了才亮
@@ -1206,7 +1215,8 @@ function redrawKline(keepRange = false) {
   // 圖例：只列畫面上真的有的線
   const lg = $('#kl-legend');
   if (lg) {
-    const it = maActive().map(m => [m.color, `MA${m.n}`]);
+    // 2026-12-17：新樣子的均線數值（有顏色）已在圖上方資訊列，圖例只留說明
+    const it = klLook().paneLabels ? [] : maActive().map(m => [m.color, `MA${m.n}`]);
     if (klineOpts.showBBand) it.push(['rgba(242,199,68,0.6)', '布林']);
     if (klineOpts.showMain && klineInterval === '1d') it.push(['rgba(255,143,171,0.85)', !(klineData.main || []).length ? '主力載入中…'
       : `主力（粉柱＝買超、青＝賣超，近 20 日${mcost ? `；粉虛線＝近 ${mcost.n} 日前 15 大買超分點買進均價，不是支撐壓力` : ''}）`]);

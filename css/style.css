@@ -983,3 +983,20 @@ body {
 .mgr-note { margin-top: 6px; font-size: 12px; color: var(--text-dim); line-height: 1.5; }
 .mgr-svg { display: block; width: 100%; height: 70px; margin-top: 4px; }
 .mgr-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-dim); }
+
+/* ===== 個股 K 線新樣子（2026-12-17，許願池「可以改成這樣」，仿籌碼K線）=====
+   圖上方：週期列＋兩行資訊（開高低收漲跌／均線）；副圖左上角標籤；畫面內最高／最低價；疊圖／指標列在圖下面 */
+#pane-kline .kl-info { padding: 2px 14px 2px; gap: 1px 10px; min-height: 36px; }
+.kl-info .kli-br { flex-basis: 100%; height: 0; }
+.kl-ovl { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
+.kl-pl { position: absolute; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 80px); white-space: nowrap; overflow: hidden;
+  font-size: 12px; line-height: 18px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.kl-pl b { color: var(--text); font-weight: 600; }
+.kl-pl b.up { color: #e6413c; } .kl-pl b.down { color: #1fa363; }
+.kl-pl .dim { color: var(--text-dim); }
+.kl-pl-n { position: relative; flex-shrink: 0; padding: 0 6px; border-radius: 6px; color: var(--text); background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); }
+.kl-pl-n select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; pointer-events: auto; cursor: pointer; }
+.kl-pl-add { color: var(--text-dim); background: transparent; border-style: dashed; }
+.kl-hl { position: absolute; font-size: 12px; line-height: 14px; color: #d8dee9; white-space: nowrap; font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 3px rgba(0,0,0,0.9); }
+.kl-bottom { padding-left: 12px !important; padding-right: 12px !important; }

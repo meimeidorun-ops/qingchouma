@@ -14,7 +14,7 @@
 <script>
 // 版本號：每次改前端跟 sw.js 的 CACHE 一起 +1。所有 js/css 網址都帶這個版本，
 // 剛部署完 CDN 還沒全部換新時，才不會載到「新舊混在一起」的檔案（2026-10-13 發生過：新 radar.js 配舊 app.js → 載入失敗）。
-window.APP_V = '133';
+window.APP_V = '134';
 document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 </script>
 </head>
@@ -142,7 +142,10 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
             <button class="range-btn" data-range="730">2年</button>
           </div>
         </div>
-        <div class="range-bar kl-row" id="kline-layers">
+        <!-- 2026-12-17（許願池「可以改成這樣」，仿籌碼K線）：圖上方只留週期列＋兩行資訊；疊圖／指標列、圖例搬到圖下面 -->
+        <div class="kl-info" id="kl-info"></div>
+        <div class="chart-container tall" id="chart-kline"></div>
+        <div class="range-bar kl-row kl-bottom" id="kline-layers">
           <span class="kl-lbl">疊圖</span>
           <button class="range-btn active" data-layer="inst">法人</button>
           <button class="range-btn" data-layer="main">主力</button>
@@ -158,8 +161,6 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
           <button class="range-btn" data-indicator="rsi">RSI</button>
         </div>
         <div class="legend-row kl-legend" id="kl-legend"></div>
-        <div class="kl-info" id="kl-info"></div>
-        <div class="chart-container tall" id="chart-kline"></div>
         <div id="kl-vp"></div>
       </div>
 
