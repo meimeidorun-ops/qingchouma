@@ -14,7 +14,7 @@
 <script>
 // 版本號：每次改前端跟 sw.js 的 CACHE 一起 +1。所有 js/css 網址都帶這個版本，
 // 剛部署完 CDN 還沒全部換新時，才不會載到「新舊混在一起」的檔案（2026-10-13 發生過：新 radar.js 配舊 app.js → 載入失敗）。
-window.APP_V = '135';
+window.APP_V = '136';
 document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 </script>
 </head>
@@ -100,10 +100,10 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
       <button class="tab-btn" data-tab="inst">法人買賣超</button>
       <button class="tab-btn" data-tab="margin">資券</button>
       <button class="tab-btn" data-tab="branch">分點</button>
+      <button class="tab-btn" data-tab="holders">大戶</button>
       <button class="tab-btn" data-tab="revenue">營收</button>
       <button class="tab-btn" data-tab="profit">獲利</button>
       <button class="tab-btn" data-tab="div">股利</button>
-      <button class="tab-btn" data-tab="holders">大戶</button>
       <button class="tab-btn" data-tab="news">新聞</button>
     </div>
 
@@ -181,15 +181,15 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
           <button class="range-btn" data-who="d">自營商</button>
         </div>
         <div class="legend-row">
-          <span><span class="dot" style="background:#e6413c"></span>單日合計買超</span>
-          <span><span class="dot" style="background:#1fa363"></span>單日合計賣超</span>
+          <span><span class="dot" style="background:#e6413c"></span>單日<span class="inst-who-nm">合計</span>買超</span>
+          <span><span class="dot" style="background:#1fa363"></span>單日<span class="inst-who-nm">合計</span>賣超</span>
           <span><span class="dot" style="background:#f2c744"></span>累計買賣超(右軸)</span>
         </div>
         <div class="chart-container" id="chart-inst"></div>
         <div class="section-label" id="inst-table-label">近期明細（張）</div>
         <div class="table-wrap">
           <table class="data-table compact" id="table-inst">
-            <thead><tr><th>日期</th><th>外資</th><th>投信</th><th>自營商</th><th>合計</th></tr></thead>
+            <thead><tr><th>日期</th><th>外資</th><th>投信</th><th>自營<small>(含避險)</small></th><th>合計</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>

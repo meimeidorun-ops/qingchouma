@@ -14,6 +14,9 @@ async function loadInstitutional() {
     if (!rows.length) { container.innerHTML = '<div class="error-msg">查無資料</div>'; return; }
     const pick = instWho === 'all' ? rows : rows.filter(r => INST_NAMES[instWho].includes(r.name));
     charts.inst = renderInstitutional(container, pick.length ? pick : rows, instUnit);
+    // 12/18：圖例跟著 合計／外資／投信／自營 切換
+    const whoNm = { all: '合計', f: '外資', t: '投信', d: '自營' }[instWho] || '合計';
+    document.querySelectorAll('#pane-inst .inst-who-nm').forEach(el => { el.textContent = whoNm; });
     $('#inst-table-label').textContent = instUnit === 1000 ? '近期明細（張）' : '近期明細（股）';
 
     // build per-date table: 外資/投信/自營商(含避險合計)/合計

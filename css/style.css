@@ -383,7 +383,7 @@ body.bnav-on #app { padding-bottom: calc(58px + env(safe-area-inset-bottom)); }
 
 .group-bar { display: flex; align-items: center; border-bottom: 1px solid var(--border); flex-shrink: 0; }
 .wl-bar { display: flex; align-items: center; gap: 8px; padding: 4px 14px 0; flex-shrink: 0; }
-.wl-sort { flex-shrink: 0; font-size: 12px; color: var(--accent); background: none; border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; cursor: pointer; }
+.wl-sort { flex-shrink: 0; font-size: 12px; color: var(--accent); background: none; border: 1px solid var(--border); border-radius: 999px; padding: 6px 10px; min-height: 30px; cursor: pointer; }
 .wl-updated { flex: 1; font-size: 12px; line-height: 1.3; color: var(--text-dim); text-align: right; min-height: 15px; }
 /* 評分徽章與訊號 */
 .sc-badge { display: none; margin-left: 6px; font-size: 12px; font-weight: 700; padding: 0 6px; border-radius: 6px; vertical-align: 1px; cursor: pointer; }
@@ -904,7 +904,7 @@ body {
 .wl-head[hidden], body.wlt-off .wl-trend { display: none !important; }
 .wlh-left { flex: 1; min-width: 0; white-space: nowrap; }
 .wlh-date { font-size: 11px; opacity: .8; }
-.wlh-help { display: inline-block; width: 16px; height: 16px; line-height: 15px; text-align: center; border: 1px solid currentColor; border-radius: 50%; font-size: 11px; cursor: pointer; }
+.wlh-help { display: inline-block; width: 20px; height: 20px; line-height: 19px; text-align: center; border: 1px solid currentColor; border-radius: 50%; font-size: 12px; cursor: pointer; }
 .wlh-trend { flex: 0 0 76px; display: flex; justify-content: space-between; text-align: center; }
 .wlh-trend span { width: 22px; }
 .wlh-right { flex: 0 0 96px; text-align: right; }
@@ -957,7 +957,7 @@ body {
 .ht-btn.on .ht-t { color: var(--accent2, #4dd0e1); }
 .ht-ic { position: relative; font-size: 19px; line-height: 22px; }
 .ht-t { font-size: 12px; line-height: 14px; white-space: nowrap; }
-.ht-btn.off { opacity: .4; }
+.ht-btn.off { opacity: .55; }
 .ht-dot { position: absolute; top: -1px; right: -5px; width: 8px; height: 8px; border-radius: 50%; display: none; }
 .ht-dot.up { display: block; background: #e6413c; }
 .ht-dot.down { display: block; background: #1fa363; }

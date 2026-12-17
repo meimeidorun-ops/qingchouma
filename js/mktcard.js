@@ -59,7 +59,7 @@
     let el = document.getElementById('ht-toast');
     if (!el) { el = document.createElement('div'); el.id = 'ht-toast'; el.className = 'ht-toast'; document.body.appendChild(el); }
     el.textContent = msg; el.classList.add('show');
-    clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 1800);
+    clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 3200);
   }
 
   box.addEventListener('click', e => {
