@@ -30,12 +30,11 @@
 
   const TOOLS = [
     { k: 'search', ic: '🔍', t: '搜尋' },
-    { k: 'wk-bar', ic: '📈', t: '週K', why: '週MACD' },
     { k: 'xg-bar', ic: '🧭', t: '小哥', why: '小哥戰法' },
-    { k: 'glb-bar', ic: '🌐', t: '國際', why: '國際盤' },
-    { k: 'temp-bar', ic: '🌡', t: '溫度', why: '盤勢溫度' },
     { k: 'rep-bar', ic: '📋', t: '報告', why: '盤後報告' },
   ];
+  // 12/18（v137，許願池「各年齡層試用」使用者答「照你建議改」）：週K、溫度都是開大盤頁、國際跟底部重複 → 拿掉這三個圖示。
+  // 週MACD 紅綠點改貼在底部導覽「大盤」鈕上（navbar.js 載入較晚，用 #bottom-nav 找；找不到就略過）。
   const box = document.createElement('div');
   box.className = 'home-tools';
   box.id = 'home-tools';
@@ -89,9 +88,20 @@
       b.title = ok ? el.textContent.replace(/\s+/g, ' ').trim() : `${x.why}：還沒有資料`;
     });
     card.hidden = !hasData('idx-bar');
+    // 週MACD 點 → 底部「大盤」鈕
+    const nb = document.querySelector('#bottom-nav [data-nav="index"] .bn-ic');
+    if (nb) {
+      let d = nb.querySelector('.ht-dot');
+      if (!d) { d = document.createElement('i'); d.className = 'ht-dot'; nb.appendChild(d); }
+      const wk = document.getElementById('wk-bar');
+      const wd = hasData('wk-bar') ? (wk.querySelector('b.up') ? 'up' : wk.querySelector('b.down') ? 'down' : '') : '';
+      d.className = 'ht-dot' + (wd ? ' ' + wd : '');
+      nb.parentNode.title = hasData('wk-bar') ? wk.textContent.replace(/\s+/g, ' ').trim() : '';
+    }
   }
   let t = 0;
   const mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(apply, 50); });
   mo.observe(card, { subtree: true, attributes: true, attributeFilter: ['hidden', 'class'], childList: true, characterData: true });
   apply();
+  setTimeout(apply, 0);  // 底部導覽列在這之後才建立，等它出來再貼一次點
 })();

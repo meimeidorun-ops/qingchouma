@@ -6,7 +6,8 @@ const NAV_SCREENS = { 'screen-home': 'home', 'screen-index': 'index', 'screen-ra
   const nav = document.createElement('nav');
   nav.id = 'bottom-nav';
   nav.innerHTML = [
-    ['home', '★', '自選'], ['index', '📈', '大盤'], ['rank', '📊', '排行'], ['screen', '🔎', '選股'], ['global', '🌐', '國際'], ['more', '☰', '更多'],
+    // 12/18（v137）：「排行」「選股」開同一個畫面 → 合成一顆「排行選股」（排行頁第一個分類就是 🔎選股，記住上次看的分類）
+    ['home', '★', '自選'], ['index', '📈', '大盤'], ['rank', '📊', '排行選股'], ['global', '🌐', '國際'], ['more', '☰', '更多'],
   ].map(([k, ic, lb]) => `<button data-nav="${k}"><span class="bn-ic">${ic}</span><span class="bn-lb">${lb}</span></button>`).join('');
   document.body.appendChild(nav);
   document.body.classList.add('has-bnav');
@@ -15,8 +16,7 @@ const NAV_SCREENS = { 'screen-home': 'home', 'screen-index': 'index', 'screen-ra
     const k = NAV_SCREENS[id];
     nav.hidden = !k;
     document.body.classList.toggle('bnav-on', !!k);
-    let key = k;
-    if (id === 'screen-rank' && typeof Rank !== 'undefined' && Rank.cat === 'screen') key = 'screen';
+    const key = k;
     nav.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.nav === key));
   };
   // 包住 showScreen：每次換畫面同步導覽列
@@ -58,8 +58,8 @@ const NAV_SCREENS = { 'screen-home': 'home', 'screen-index': 'index', 'screen-ra
     if (k === 'home') goHome();
     else if (k === 'index') openIndex('tse');
     else if (k === 'global') openGlobal();
-    else if (k === 'rank' || k === 'screen') {
-      if (k === 'screen') { Rank.cat = 'screen'; } else if (Rank.cat === 'screen') { Rank.cat = localStorage.getItem('rk_cat') === 'screen' ? 'up' : (localStorage.getItem('rk_cat') || 'up'); }
+    else if (k === 'rank') {
+      Rank.cat = localStorage.getItem('rk_cat') || Rank.cat || 'up';
       Rank.secCode = null;
       $('#rk-list').innerHTML = '';
       openRank();

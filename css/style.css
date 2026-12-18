@@ -257,7 +257,7 @@ html, body {
 #bottom-nav[hidden] { display: none; }
 #bottom-nav button { flex: 1; background: none; border: none; color: var(--text-dim); padding: 6px 0 5px; display: flex; flex-direction: column; align-items: center; gap: 1px; cursor: pointer; }
 #bottom-nav button.on { color: #f2c744; }
-#bottom-nav .bn-ic { font-size: 18px; line-height: 1.1; }
+#bottom-nav .bn-ic { font-size: 18px; line-height: 1.1; position: relative; }
 #bottom-nav .bn-lb { font-size: 12px; }
 body.bnav-on #app { padding-bottom: calc(58px + env(safe-area-inset-bottom)); }
 /* 上方的 📊🎯💼 已收到底部導覽列；⚙ 也在「更多」裡 */
