@@ -210,8 +210,39 @@ async function loadEpsEstimate() {
     }
     $('#eps-pe-row').innerHTML = chips.join('');
     if (!isOwner()) $('#eps-status').textContent = '訪客模式：預估 EPS 是擁有者功能（到 ⚙ 設定填寫入密碼）';
+    else epsRollHint(Y);
   } catch (e) {
     if (tabLive('eps', tk, stock)) $('#eps-status').textContent = `讀取預估EPS失敗：${e.message}`;
   }
+}
+
+// 12/18（v138，許願池「要2027了，2026和2027 EPS 這個寫死的格子請調整」）：
+// 年度本來只會在「定錨週報匯入時出現新年度」才切換。改成：每年 12/1 起（或已經過了第一年），擁有者在這裡看到一行「換成 Y+1／Y+2」，
+// 自己按＋確認才切（後端 epsRollover：先備份工作表、全部股票第二年搬到第一格、第二格清空、年份 +1）。一年一次，所有股票一起換。
+function epsRollHint(Y) {
+  const now = new Date();
+  const cy = now.getFullYear();
+  if (!(cy > Y || (cy === Y && now.getMonth() === 11))) return;
+  const msg = cy > Y ? `已經 ${cy} 年了` : `${Y + 1} 快到了`;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'eps-roll';
+  btn.textContent = `${msg}・換成 ${Y + 1}／${Y + 2} ›`;
+  btn.addEventListener('click', async () => {
+    if (!confirm(`把預估 EPS 年度換成 ${Y + 1}／${Y + 2}？\n\n・所有股票一起換：${Y + 1} 的數字搬到第一格、第二格（${Y + 2}）空白待填\n・${Y} 的預估會從格子拿掉（試算表會先自動備份一份）\n・一年只要做一次`)) return;
+    btn.disabled = true;
+    $('#eps-status').textContent = '切換中…';
+    try {
+      await Backend.epsRollover(Y + 1);
+      if (typeof BK !== 'undefined' && BK.drop) BK.drop('list');
+      await loadEpsEstimate();
+      $('#eps-status').textContent = `已換成 ${Y + 1}／${Y + 2}`;
+      if (typeof renderWatchlist === 'function') renderWatchlist();
+    } catch (e) {
+      btn.disabled = false;
+      $('#eps-status').textContent = `切換失敗：${e.message}`;
+    }
+  });
+  $('#eps-pe-row').appendChild(btn);
 }
 

@@ -52,7 +52,9 @@ async function applyAnchorsItems(items, epsYear) {
   const payload = [];
   const added = [];
   for (const it of items) {
-    if (it.year !== epsYear) continue;  // 舊年度的週報不寫（避免寫錯欄）
+    // 12/18：App 已先換到新年度、定錨還寫舊的一組（例 App 2027/2028、週報 2026/2027）→ 只拿週報第二年的數字寫進第一格，第二格不動
+    const late = it.year === epsYear - 1 && it.epsB != null;
+    if (it.year !== epsYear && !late) continue;  // 更舊的週報不寫（避免寫錯欄）
     const info = byId.get(it.stock_id);
     const name = info ? info.stock_name : it.stock_name;
     if (!have.has(it.stock_id)) {
@@ -64,7 +66,7 @@ async function applyAnchorsItems(items, epsYear) {
     }
     payload.push({
       stock_id: it.stock_id, stock_name: name, market: marketFor(it.stock_id),
-      epsYear, epsA: it.epsA, epsB: it.epsB,
+      epsYear, epsA: late ? it.epsB : it.epsA, epsB: late ? undefined : it.epsB,
     });
   }
   setWatchlist(list);

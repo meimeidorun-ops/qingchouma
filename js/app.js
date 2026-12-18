@@ -1637,7 +1637,8 @@ document.addEventListener('DOMContentLoaded', () => {
     anchorsYear = Y;
     const newest = Math.max(...items.map(i => i.year));
     const rows = items.map(i => {
-      const tag = i.year < Y ? '<span class="down">略過（舊年度）</span>' : have.has(i.stock_id) ? '更新' : '<b>新增</b>';
+      const late = i.year === Y - 1 && i.epsB != null;  // 12/18：舊一組年度 → 只取第二年寫進第一格
+      const tag = i.year < Y && !late ? '<span class="down">略過（舊年度）</span>' : (have.has(i.stock_id) ? '更新' : '<b>新增</b>') + (late ? `（只取 ${Y} 年）` : '');
       return `${tag}　${i.stock_name}（${i.stock_id}）　${i.year}/${i.year + 1} EPS ${i.epsA} / ${i.epsB}`;
     });
     let head = '';
