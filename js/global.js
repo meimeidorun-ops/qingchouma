@@ -10,6 +10,15 @@ const GLB_US = [['GI:DJI:INDEX', '道瓊'], ['GI:INX:INDEX', 'S&P 500'], ['GI:IX
 const GLB_FUT = [['YM=F', '道瓊期'], ['ES=F', 'S&P 期'], ['NQ=F', '那斯達克期'], ['RTY=F', '羅素2000期']];
 // ADR：美股代號、台股代號、1 張 ADR＝幾股台股
 const GLB_ADR = [['USS:TSM:STOCK', '2330', 5, '台積電'], ['USS:UMC:STOCK', '2303', 5, '聯電'], ['USS:ASX:STOCK', '3711', 2, '日月光投控'], ['USS:CHT:STOCK', '2412', 10, '中華電']];
+// 匯市（2026-12-19，許願池「我要可以看到匯市的狀況」）：鉅亨 FX:*:FOREX，代號、名稱、小數位、說明
+const GLB_FX = [
+  // 美元指數 FX:DXY:FOREX 鉅亨時有時無（12/19 實測報價、K 線多半回空的），沒放
+  ['FX:USDTWD:FOREX', '美元/台幣', 3, '漲＝台幣貶值'],
+  ['FX:USDJPY:FOREX', '美元/日圓', 2, '漲＝日圓貶值'], ['FX:JPYTWD:FOREX', '日圓/台幣', 4, ''],
+  ['FX:EURUSD:FOREX', '歐元/美元', 4, '漲＝美元走弱'], ['FX:USDCNH:FOREX', '美元/人民幣（離岸）', 4, '漲＝人民幣貶值'],
+  ['FX:USDKRW:FOREX', '美元/韓元', 2, '漲＝韓元貶值'],
+];
+const glbIsFx = k => k.startsWith('FX:');
 
 const gTime = sec => { if (!sec) return ''; const s = new Date((sec + 28800) * 1000).toISOString(); return `${s.slice(5, 10).replace('-', '/')} ${s.slice(11, 16)}`; };
 const gSg = v => v == null ? '' : `${v > 0 ? '+' : ''}${numFmt(v, 2)}`;
@@ -34,7 +43,7 @@ function glbLoadCache() {
   } catch (e) {}
 }
 async function glbFetch() {
-  const syms = [...GLB_TW, ...GLB_US].map(x => x[0]).concat(GLB_ADR.map(a => a[0]), GLB_ADR.map(a => `TWS:${a[1]}:STOCK`), ['FX:USDTWD:FOREX']);
+  const syms = [...GLB_TW, ...GLB_US].map(x => x[0]).concat(GLB_ADR.map(a => a[0]), GLB_ADR.map(a => `TWS:${a[1]}:STOCK`), GLB_FX.map(f => f[0]));
   const [cn, ys] = await Promise.allSettled([
     glbRetry(ms => cnyesGet('/v2/quote/quotes/' + syms.join(','), ms)),
     (async () => {
@@ -55,6 +64,14 @@ async function glbFetch() {
     }
   }
   if (ys.status === 'fulfilled' && ys.value && Object.keys(ys.value).length) GLB.ys = ys.value;
+  // 台幣成交量：日K 最後一根的量（美元），10 分鐘抓一次，失敗就不顯示
+  if (!GLB.fxVolAt || Date.now() - GLB.fxVolAt > 600000) {
+    GLB.fxVolAt = Date.now();
+    const now = Math.floor(Date.now() / 1000);
+    cnyesGet(`/v1/charting/history?resolution=D&symbol=FX:USDTWD:FOREX&from=${now}&to=${now - 86400 * 10}`, 8000).then(d => {
+      if (d && d.t && d.t.length && d.v && d.v[0]) { GLB.fxVol = { d: twTime(d.t[0]).date, v: d.v[0] }; glbPaint(); }
+    }).catch(() => {});
+  }
   const ok = cn.status === 'fulfilled' && (cn.value || []).length > 0;
   if (ok) {
     GLB.qAt = Date.now(); GLB.fail = 0;
@@ -77,10 +94,11 @@ function glbWarn() {
 
 function glbRow(key, label, q, extra = '') {
   if (!q || q.price == null) return `<div class="glb-row dim" data-k="${key}"><span>${label}</span><span>—</span></div>`;
-  const cls = signClass(q.chg);
+  const cls = signClass(q.chg), dec = glbIsFx(key) ? glbDec(key) : 2;
+  const sg = q.chg == null ? '' : `${q.chg > 0 ? '+' : ''}${numFmt(q.chg, dec)}`;
   return `<div class="glb-row${GLB.sel === key ? ' on' : ''}" data-k="${key}">
     <div class="glb-name">${label}<span class="dim">${extra}${q.t ? ' ' + gTime(q.t) : ''}</span></div>
-    <div class="glb-val"><b class="${cls}">${numFmt(q.price, 2)}</b><span class="${cls}">${gSg(q.chg)}（${pctFmt(q.pct)}）</span></div>
+    <div class="glb-val"><b class="${cls}">${numFmt(q.price, dec)}</b><span class="${cls}">${sg}（${pctFmt(q.pct)}）</span></div>
   </div>`;
 }
 
@@ -100,6 +118,13 @@ function glbPaint() {
     return glbRow(k, l, q, '　電子盤');
   }).join('');
   const fx = Q['FX:USDTWD:FOREX'];
+  const fxRows = GLB_FX.map(([k, l, , d]) => {
+    const q = Q[k];
+    let ex = d ? `　${d}` : '';
+    // 台幣：成交量（台北外匯經紀，美元）
+    if (k === 'FX:USDTWD:FOREX' && q && q.t && GLB.fxVol && GLB.fxVol.d === twTime(q.t).date) ex += `　成交 ${numFmt(GLB.fxVol.v / 1e8, 1)} 億美元`;
+    return glbRow(k, l, q, ex);
+  }).join('');
   const adr = GLB_ADR.map(([k, tw, ratio, nm]) => {
     const a = Q[k], l = Q[`TWS:${tw}:STOCK`];
     if (!a || a.price == null) return '';
@@ -119,6 +144,8 @@ function glbPaint() {
     ${sess === '夜盤' && tx ? `<div class="glb-note">現在是夜盤：台指期漲跌是跟「今天日盤收盤」比，可以先看明天開盤的方向。</div>` : ''}
     <div class="section-label">美股指數</div>${us}
     <div class="section-label">美股期貨（電子盤，幾乎 24 小時交易）</div>${fut}
+    <div class="section-label">匯市</div>${fxRows}
+    <div class="glb-note">美元/台幣往上＝台幣變弱（貶值），常跟外資匯出、賣台股同時出現；往下＝台幣升值。數字顏色照漲跌（紅漲綠跌），不是好壞。台幣在台北外匯市場 09:00～16:00 交易，其他幣幾乎 24 小時。</div>
     <div class="section-label">台股 ADR（美國掛牌）</div>${adr || '<div class="glb-row dim">—</div>'}
     <div class="glb-note">匯率 美元/台幣 ${fx && fx.price ? numFmt(fx.price, 3) : '—'}。ADR 溢價＝ADR 換算台幣後比台股貴多少；台積電 ADR 長期都有溢價，看「變化」比看絕對值有用。美股盤中（台灣晚上）ADR 的漲跌常被拿來猜隔天台股開盤。</div>`;
   box.querySelectorAll('.glb-row[data-k]').forEach(el => el.addEventListener('click', () => {
@@ -138,10 +165,10 @@ GLB.mode = ['rt', '5', 'D', 'W'].includes(localStorage.glb_mode) ? localStorage.
 GLB.kc = {};    // 記憶體快取：代號|週期 → {at, rows}
 GLB.seq = 0;
 const glbIsFut = k => GLB_FUT.some(f => f[0] === k);
-const glbLabel = k => ([...GLB_TW, ...GLB_US, ...GLB_FUT].find(x => x[0] === k) || [])[1] || ((GLB_ADR.find(a => a[0] === k) || [])[3] + ' ADR');
+const glbLabel = k => ([...GLB_TW, ...GLB_US, ...GLB_FUT, ...GLB_FX].find(x => x[0] === k) || [])[1] || ((GLB_ADR.find(a => a[0] === k) || [])[3] + ' ADR');
 // 量的換算：renderKLine 會把 Trading_Volume ÷1000 再顯示
 function glbVol(k) {
-  if (k.startsWith('GI:')) return null;                          // 美股指數沒有量
+  if (k.startsWith('GI:') || glbIsFx(k)) return null;            // 美股指數、匯率不畫量
   if (k.startsWith('TWS:')) return { f: v => v / 1e5, u: '億' };   // 加權／櫃買：成交值（元）→ 億
   if (k.startsWith('TWF:') || glbIsFut(k)) return { f: v => v * 1000, u: '口' };
   return { f: v => v, u: '千股' };                                 // ADR
@@ -340,7 +367,7 @@ GLB.ss = {};
 GLB.txWant = null;   // 台指期想看哪一盤：'day'／'night'；null＝跟著現在這一盤
 const glbHM = sec => new Date((sec + 28800) * 1000).toISOString().slice(11, 16);
 const glbMD = sec => new Date((sec + 28800) * 1000).toISOString().slice(5, 10).replace('-', '/');
-const glbDec = k => k.startsWith('TWF:') ? 0 : 2;
+const glbDec = k => k.startsWith('TWF:') ? 0 : glbIsFx(k) ? ((GLB_FX.find(f => f[0] === k) || [])[2] ?? 4) : 2;
 const glbHasVol = k => k.startsWith('TWF:') || k.startsWith('USS:');
 const glbSessType = t => { const h = new Date((t + 28800) * 1000).getUTCHours(); return h >= 14 || h < 6 ? 'night' : 'day'; };
 const glbSessName = (k, type) => k.startsWith('TWF:') ? (type === 'night' ? ' 夜盤' : ' 早盤') : '';

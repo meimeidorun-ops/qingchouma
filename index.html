@@ -14,7 +14,7 @@
 <script>
 // 版本號：每次改前端跟 sw.js 的 CACHE 一起 +1。所有 js/css 網址都帶這個版本，
 // 剛部署完 CDN 還沒全部換新時，才不會載到「新舊混在一起」的檔案（2026-10-13 發生過：新 radar.js 配舊 app.js → 載入失敗）。
-window.APP_V = '138';
+window.APP_V = '139';
 document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 </script>
 </head>
@@ -434,7 +434,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
       <div class="chart-container" id="glb-chart" style="height:220px"></div>
       <p class="hint" id="glb-chart-note" style="padding:4px 16px 8px">點下面任一列，上面換成那一個的走勢。</p>
       <div id="glb-body"></div>
-      <p class="hint" style="padding:0 16px 20px">資料：鉅亨網（台指期、美股指數、ADR、匯率）、Yahoo（美股期貨，約 5 分鐘一點）。每 20 秒更新，資訊整理非投資建議。</p>
+      <p class="hint" style="padding:0 16px 20px">資料：鉅亨網（台指期、美股指數、ADR、匯市）、Yahoo（美股期貨，約 5 分鐘一點）。每 20 秒更新，資訊整理非投資建議。</p>
     </div>
   </section>
 
