@@ -1006,3 +1006,28 @@ body {
 .eps-roll:disabled { opacity: .5; }
 /* 12/22 v140：K 線還原權息（js/kladj.js） */
 .kl-legend .kl-adj-bad { color: #ffd166; }
+
+/* 熱力圖（2026-12-22，v141）：首頁自選 #wl-heat、排行「▦熱力圖」。方塊不套進場動畫，免得每 20 秒閃 */
+#wl-heat { display: none; flex: 1; overflow-y: auto; padding: 4px 6px 24px; }
+.hm-on #wl-heat { display: block; }
+.hm-on #watchlist, .hm-on #wl-head, .hm-on #wl-sort, .hm-on #wl-score-mode, .hm-on #wl-extra { display: none !important; }
+#wl-view { align-self: center; white-space: nowrap; }
+.hm-map { position: relative; margin: 0 auto; overflow: hidden; }
+.hm-h { position: absolute; height: 16px; line-height: 16px; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; color: var(--text); }
+.hm-h[data-sec] { cursor: pointer; }
+.hm-h .dim { font-weight: 400; }
+.hm-t { position: absolute; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; line-height: 1.15; cursor: pointer; border-radius: 2px; }
+.hm-t b { font-weight: 700; white-space: nowrap; }
+.hm-t span { white-space: nowrap; }
+.hm-t i { font-style: normal; font-size: 12px; opacity: .8; }
+.hm-t:active { filter: brightness(1.3); }
+.hm-sum { font-size: 13px; padding: 2px 4px 6px; }
+.hm-foot { padding: 8px 4px 0; font-size: 12px; color: var(--text-dim); }
+.hm-seg { display: flex; align-items: center; gap: 6px; }
+.hm-lg { display: flex; margin: 8px 0; }
+.hm-lg span { flex: 1; text-align: center; color: #fff; line-height: 18px; }
+.hm-note { line-height: 1.5; }
+.hm-rank #rk-cat { flex-wrap: nowrap !important; overflow-x: auto; }
+.hm-rank #rk-sub { display: none; }
+.hm-rank #rk-summary { align-items: center; padding: 6px 12px; }
+.hm-rank #rk-list { padding: 0 6px; }

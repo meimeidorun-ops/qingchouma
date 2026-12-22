@@ -262,7 +262,7 @@ async function paintIndexBar() {
 // ---------------------------------------------------------------- 📊 全市場排行
 const Rank = { cat: localStorage.getItem('rk_cat') || 'up', dir: localStorage.getItem('rk_dir') || 'buy', n: Number(localStorage.getItem('rk_n') || 1),
   noEtf: localStorage.getItem('rk_noetf') === '1', liq: localStorage.getItem('rk_liq') !== '0', safe: false, seq: 0 };
-const RK_CATS = [['screen', '🔎選股'], ['up', '漲幅'], ['down', '跌幅'], ['money', '成交值'], ['f', '外資'], ['t', '投信'], ['d', '自營'], ['ft', '土洋同步'], ['fta', '三大同步'], ['margin', '融資'], ['dt', '當沖'], ['sbl', '借券'], ['big', '大戶'], ['val', '估值'], ['rev', '營收'], ['ann', '公告'], ['sector', '類股'], ['etf', 'ETF'], ['score', '評分']];
+const RK_CATS = [['screen', '🔎選股'], ['heat', '▦熱力圖'], ['up', '漲幅'], ['down', '跌幅'], ['money', '成交值'], ['f', '外資'], ['t', '投信'], ['d', '自營'], ['ft', '土洋同步'], ['fta', '三大同步'], ['margin', '融資'], ['dt', '當沖'], ['sbl', '借券'], ['big', '大戶'], ['val', '估值'], ['rev', '營收'], ['ann', '公告'], ['sector', '類股'], ['etf', 'ETF'], ['score', '評分']];
 const RK_SEC = [['chg', '漲跌幅'], ['chg5', '5日漲跌'], ['money', '成交值'], ['f', '外資買超'], ['t', '投信買超']];
 const RK_ETF = [['prem', '溢價'], ['disc', '折價'], ['in', '資金流入'], ['out', '資金流出'], ['size', '規模'], ['in5', '5日流入'], ['out5', '5日流出']];
 const rkIsPrice = () => ['up', 'down', 'money'].includes(Rank.cat);
@@ -313,7 +313,7 @@ function paintRankBars() {
     sub = (Rank.secCode ? btn('secback', '1', `‹ 全部${Rank.secKind === 'con' ? '概念' : '類股'}`, false) : btn('seckind', 'ind', '產業', Rank.secKind === 'ind') + btn('seckind', 'con', '概念股', Rank.secKind === 'con') + '<span style="width:8px"></span>') +
       RK_SEC.map(([v, l]) => btn('sec', v, l, Rank.sec === v)).join('');
   }
-  if (!['score', 'etf', 'sector', 'screen', 'dt', 'sbl', 'big', 'ann', 'val', 'rev'].includes(Rank.cat)) sub += '<span style="width:8px"></span>' + btn('toggle', 'noetf', '排除 ETF', Rank.noEtf) + (rkIsPrice() && Rank.cat !== 'money' ? btn('toggle', 'liq', '成交值≥1億', Rank.liq) : '');
+  if (!['heat', 'score', 'etf', 'sector', 'screen', 'dt', 'sbl', 'big', 'ann', 'val', 'rev'].includes(Rank.cat)) sub += '<span style="width:8px"></span>' + btn('toggle', 'noetf', '排除 ETF', Rank.noEtf) + (rkIsPrice() && Rank.cat !== 'money' ? btn('toggle', 'liq', '成交值≥1億', Rank.liq) : '');
   $('#rk-sub').innerHTML = sub;
 }
 
@@ -688,7 +688,7 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
 async function mkAutoRefresh(resume) {
   if (document.hidden) return;
   if (homeActive() && (resume || twMarketOpen())) paintIndexBar();
-  if (mkActive('#screen-rank')) { if (resume || (twMarketOpen() && rkIsPrice())) openRank(); }
+  if (mkActive('#screen-rank')) { if (resume || (twMarketOpen() && (rkIsPrice() || Rank.cat === 'heat'))) openRank(); }
   if (resume && mkActive('#screen-radar') && typeof openRadar === 'function') openRadar();
   if (resume && mkActive('#screen-portfolio') && typeof openPortfolio === 'function' && !mkActive('#modal')) openPortfolio(true);
   // 官方資料檔有新版（法人 17:30／19:30、資券 21:40）→ 正在看的法人／資券／日K 重新載入
