@@ -302,7 +302,9 @@ function renderKLine(container, priceRows, opts = {}) {
   showAllBars(chart, priceRows.length);
   if (opts.infoEl) klineInfo(chart, opts.infoEl, priceRows, { maList, instRows, showInst, volUnit: opts.noVol ? '' : (opts.volUnit || '張'), intraday, liveLast: opts.liveLast,
     marginRows: opts.showMargin ? marginRows : [], holdingRows: showHolding ? holdingRows : [], mainRows: opts.showMain ? mainRows : [], patterns, mainCost: mc, compact: PL });
-  if (PL || opts.hiLo) { try { klOverlay(chart, container, candleSeries, priceRows, subs, opts); } catch (e) { /* 疊層失敗不影響 K 線 */ } }
+  // 還原權息小標（2026-12-22）：主圖左上角，不佔高度
+  if (opts.adjBadge) subs.push({ pane: 0, name: '還原價', val: opts.adjBadge });
+  if (PL || opts.hiLo || opts.adjBadge) { try { klOverlay(chart, container, candleSeries, priceRows, subs, opts); } catch (e) { /* 疊層失敗不影響 K 線 */ } }
   return chart;
 }
 

@@ -1004,3 +1004,5 @@ body {
 .eps-pe-row { flex-wrap: wrap; }
 .eps-roll { background: none; border: 1px dashed rgba(255,209,102,.55); color: #ffd166; border-radius: 14px; padding: 6px 12px; min-height: 30px; font-size: 13px; cursor: pointer; }
 .eps-roll:disabled { opacity: .5; }
+/* 12/22 v140：K 線還原權息（js/kladj.js） */
+.kl-legend .kl-adj-bad { color: #ffd166; }

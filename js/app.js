@@ -1130,7 +1130,7 @@ function paintVolumeProfile() {
   if (!(hi > lo)) { box.innerHTML = ''; return; }
   const N = 24, step = (hi - lo) / N, bins = new Array(N).fill(0);
   for (const r of rows) {
-    const v = (r.Trading_Volume || 0) / 1000, a = r.min, b = r.max;
+    const v = ((r.vpv != null ? r.vpv : r.Trading_Volume) || 0) / 1000, a = r.min, b = r.max;
     if (!v) continue;
     if (b <= a) { bins[Math.min(N - 1, Math.floor((a - lo) / step))] += v; continue; }
     for (let k = Math.max(0, Math.floor((a - lo) / step)); k <= Math.min(N - 1, Math.floor((b - lo) / step)); k++) {
@@ -1143,7 +1143,7 @@ function paintVolumeProfile() {
   const peakK = bins.indexOf(max);
   const above = bins.slice(curK + 1).reduce((x, y) => x + y, 0) / total * 100;  // 目前價以上的成交占比（上方套牢量）
   const months = Math.round(rows.length / 21);
-  box.innerHTML = `<div class="section-label">籌碼分布（近 ${months} 個月成交量依價格）</div>
+  box.innerHTML = `<div class="section-label">籌碼分布（近 ${months} 個月成交量依價格${klineData.adj && klineData.adj.ok && klineData.adj.n ? `，還原價` : ``}）</div>
     <div class="vp-wrap">${bins.map((v, k) => k).reverse().map(k => {
       const p0 = lo + k * step, p1 = p0 + step;
       return `<div class="vp-row${k === curK ? ' cur' : ''}${k === peakK ? ' peak' : ''}"><span class="vp-px">${numFmt((p0 + p1) / 2, (p1 > 100 ? 0 : 2))}</span><span class="vp-bar"><i style="width:${(bins[k] / max * 100).toFixed(1)}%;background:${p0 > last ? 'rgba(25,211,140,0.55)' : 'rgba(255,77,94,0.55)'}"></i></span><span class="vp-pct">${(bins[k] / total * 100).toFixed(1)}%</span></div>`;
@@ -1167,22 +1167,25 @@ function redrawKline(keepRange = false) {
   if (keepRange && charts.kline) { try { range = charts.kline.timeScale().getVisibleLogicalRange(); } catch (e) {} }
   container.style.height = `${klineContainerHeight()}px`;
   // K 線型態（js/kpattern.js）：只有日 K、非 ETF；除權息日還沒載入前先不畫（避免假缺口閃一下）；盤中最後一根不判斷
+  const adj = klineData.adj && klineData.adj.ok ? klineData.adj : null;  // 還原權息（js/kladj.js）；型態一律用原始價（回測也是用原始價）
   const patOn = klineOpts.showPat && klineInterval === '1d' && typeof kpDetect === 'function' && !(currentStock && /^00/.test(currentStock.stock_id));
-  const pats = patOn && klineData.exd !== undefined ? kpDetect(klineData.price, { skipLast: twMarketOpen(), exd: klineData.exd }) : null;
+  const pats = patOn && klineData.exd !== undefined ? kpDetect(klineData.base || klineData.price, { skipLast: twMarketOpen(), exd: adj ? klineData.exd.concat(adj.ev.map(e => e.date)) : klineData.exd }) : null;
+  if (pats && adj && adj.n) pats.forEach(p => { p.desc = `（以當時原價判斷）${p.desc}`; });
   // 主力買進均價（2026-12-03，路線圖第 7 步；tab-chips.js mainAvgCost）：跟著「主力」開關
   const mainOn = klineOpts.showMain && klineInterval === '1d';
-  const mcost = mainOn && typeof mainAvgCost === 'function' && (klineData.main || []).length ? mainAvgCost(klineData.main, currentStock && currentStock.stock_id) : null;
+  const mcost = mainOn && typeof mainAvgCost === 'function' && (klineData.main || []).length ? mainAvgCost(adj ? klineData.main.map(r => { const a = klAdjAt(adj, r.date); return { ...r, buy: r.buy * a.vf, buyCost: r.buyCost * a.f }; }) : klineData.main, currentStock && currentStock.stock_id) : null;
   const per = klPeriod();
+  const adjBadge = adj ? i => klAdjBadge(i, per) : null;
   if (per) {
     charts.kline = renderKLine(container, klineData.price, { showInst: false, indicator: klInd(), maList: per.ma, visibleBars: per.show,
-      infoEl: $('#kl-info'), liveLast: twMarketOpen(), ...klLook() });
+      infoEl: $('#kl-info'), liveLast: twMarketOpen(), ...klLook(), adjBadge });
     paintVolumeProfile();
     const lg = $('#kl-legend');
     if (lg) {
       const last = klineData.price[klineData.price.length - 1], md = d => d.slice(5).replace('-', '/');
       const open = per.kind === 'w' ? (typeof ixWeekClosed === 'function' && !ixWeekClosed(last)) : last.end.slice(0, 7).replace('-', '') === twToday().slice(0, 6);
       lg.innerHTML = (klLook().paneLabels ? '' : per.ma.map(m => `<span><span class="dot" style="background:${m.color}"></span>${m.label}</span>`).join('')) +
-        `<span class="dim">一根＝一${per.name}；最右邊＝${md(last.date)}～${md(last.end)}${open ? `（本${per.name}還沒收完，數字會變）` : ''}；週月K 不疊法人、主力等每日資料；價格未還原除權息</span>`;
+        `<span class="dim">一根＝一${per.name}；最右邊＝${md(last.date)}～${md(last.end)}${open ? `（本${per.name}還沒收完，數字會變）` : ''}；週月K 不疊法人、主力等每日資料${klAdjOn ? `` : `；價格未還原除權息`}</span>${klAdjLegend()}`;
     }
     if (range && charts.kline) { try { charts.kline.timeScale().setVisibleLogicalRange(range); } catch (e) {} }
     return;
@@ -1208,6 +1211,7 @@ function redrawKline(keepRange = false) {
     infoEl: $('#kl-info'),
     liveLast: klineInterval === '1d' && twMarketOpen(),
     ...klLook(),
+    adjBadge,
   });
   paintVolumeProfile();
   // 預設放大時區間按鈕都不亮（畫面不是那整段）；按了才亮
@@ -1222,7 +1226,7 @@ function redrawKline(keepRange = false) {
       : `主力（粉柱＝買超、青＝賣超，近 20 日${mcost ? `；粉虛線＝近 ${mcost.n} 日前 15 大買超分點買進均價，不是支撐壓力` : ''}）`]);
     if (klineOpts.showPat && klineInterval === '1d') it.push(['#ffd166', !patOn ? '型態：ETF 不標' : !pats ? '型態載入中…'
       : pats.reason ? `型態：${pats.reason}` : `型態${pats.length ? '' : '（近 60 根沒有）'}：缺＝跳空 突＝突破 破＝跌破 吞＝吞噬 背＝價漲量縮・長按看說明・${typeof kpLegendNote === 'function' ? kpLegendNote() : '不是買賣訊號'}`]);
-    lg.innerHTML = it.map(([c, t]) => `<span><span class="dot" style="background:${c}"></span>${t}</span>`).join('') + '<span class="dim">長按 K 線滑動看當天</span>';
+    lg.innerHTML = it.map(([c, t]) => `<span><span class="dot" style="background:${c}"></span>${t}</span>`).join('') + '<span class="dim">長按 K 線滑動看當天</span>' + (klineInterval === '1d' ? klAdjLegend() : '');
   }
   if (range && charts.kline) {
     try {
@@ -1278,8 +1282,51 @@ function klPaintPeriodBar() {
   const per = !!klPeriod();
   $$('#kline-layers [data-layer="inst"],#kline-layers [data-layer="main"],#kline-layers [data-layer="pat"],#kline-layers [data-layer="margin"],#kline-layers [data-layer="hold"],#kl-ma-btn')
     .forEach(b => { b.style.display = per ? 'none' : ''; });
+  klAdjPaintBtn();
   const ind = klInd() || '';
   $$('#kline-layers [data-indicator]').forEach(b => b.classList.toggle('active', (b.dataset.indicator || '') === ind));
+}
+
+// ---- 還原權息開關（2026-12-22；計算在 js/kladj.js）----
+// klineData.base＝原始日K；klineData.price＝畫面用（還原時是另一份新陣列）；klineData.adj＝{ok, ev, n, big, why}
+function klAdjSet(adj) {
+  const per = klPeriod(), src = adj && adj.ok ? klAdjRows(klineData.base, adj) : klineData.base;
+  klineData.adj = adj || null;
+  klineData.price = per ? ixAggregate(src, per.kind) : src;
+  klineData.rawBy = adj && adj.ok ? new Map(klineData.base.map(r => [r.date, r.close])) : null;
+}
+function klAdjLate(p, base) {
+  p.then(a => { if (klAdjOn && klineData.base === base && (klineInterval === '1d' || klPeriod())) { klAdjSet(a); redrawKline(true); } });
+}
+function klAdjToggle() {
+  klAdjOn = !klAdjOn;
+  try { localStorage.setItem('kl_adj', klAdjOn ? '1' : '0'); } catch (e) {}
+  klAdjPaintBtn();
+  if (!currentStock || !klineData.base || klineData.stock !== currentStock.stock_id || !(klineInterval === '1d' || klPeriod())) return;
+  klAdjSet(null);
+  if (klAdjOn) { klAdjForget(currentStock.stock_id); klAdjLate(klAdjFor(currentStock, klineData.base), klineData.base); }
+  redrawKline(true);  // 根數不變 → 保留縮放位置
+}
+function klAdjPaintBtn() {
+  const b = $('#kl-adj-btn');
+  if (!b) return;
+  b.style.display = klineInterval === '1d' || klPeriod() ? '' : 'none';
+  b.classList.toggle('active', klAdjOn);
+}
+function klAdjLegend() {
+  if (!klAdjOn) return '';
+  const a = klineData.adj;
+  const t = !a ? '還原權息：資料載入中，先顯示原價…'
+    : !a.ok ? `⚠ 沒有還原，目前是原價：${a.why}`
+    : !a.n ? '還原權息：這段期間沒有除權息，跟原價一樣'
+    : `還原權息：過去價格已照 ${a.n} 次除權息${a.big ? '（含分割或減資，前後成交張數不能直接比）' : ''}調整，不是當時成交價；均線、指標也用還原價算`;
+  return `<span class="${a && !a.ok ? 'kl-adj-bad' : 'dim'}">${t}</span>`;
+}
+// 圖左上角小標：平常「還原價」，長按較早的 K 棒時多顯示當天實際收盤
+function klAdjBadge(i, per) {
+  const r = klineData.price[i];
+  const raw = r && klineData.rawBy ? klineData.rawBy.get(per ? r.end : r.date) : null;
+  return raw != null && Math.abs(raw / r.close - 1) > 0.0005 ? `<span class="dim">實際收 </span><b>${numFmt(raw, 2)}</b>` : '';
 }
 
 async function loadKline(silent = false) {
@@ -1300,13 +1347,23 @@ async function loadKline(silent = false) {
     ]);
     if (!tabLive('kline', tk, stock)) return;
     if (!priceRows.length) { container.innerHTML = '<div class="error-msg">查無資料</div>'; return; }
+    // 還原權息：最多等 2.5 秒（有快取就是立刻），還沒好先畫原價，回來再換上
+    let adj = null, adjP = null;
+    if (klAdjOn && !intraday) {
+      adjP = klAdjFor(stock, priceRows);
+      adj = await Promise.race([adjP, new Promise(r => setTimeout(() => r(null), silent ? 8000 : 2500))]);
+      if (!tabLive('kline', tk, stock)) return;
+      if (!klAdjOn) adj = null;
+    }
     const drawRows = per ? ixAggregate(priceRows, per.kind) : (chartRows || priceRows);
     if (!drawRows.length) { container.innerHTML = '<div class="error-msg">查無分K資料</div>'; return; }
     const keep = klineData.stock === stock.stock_id ? klineData : {};
     const cutoff = daysAgo(klineRange);
     const win = intraday || per ? null : drawRows.filter(r => r.date >= cutoff).length;  // 畫面上要顯示幾根（其餘是暖身用）
-    klineData = { price: drawRows, inst: instRows, holding: keep.holding || [], margin: keep.range === klineRange ? (keep.margin || []) : [], main: keep.main || [], exd: keep.exd, stock: stock.stock_id, range: klineRange, win, warm: warmDays() };
+    klineData = { price: drawRows, inst: instRows, holding: keep.holding || [], margin: keep.range === klineRange ? (keep.margin || []) : [], main: keep.main || [], exd: keep.exd, base: priceRows, adj: null, stock: stock.stock_id, range: klineRange, win, warm: warmDays() };
+    if (adj) klAdjSet(adj);
     redrawKline(silent);
+    if (adjP && !adj) klAdjLate(adjP, priceRows);
     if (!intraday && !per) klineLoadLayers(stock, tk);
 
     const last = priceRows[priceRows.length - 1];
@@ -1349,7 +1406,9 @@ function pruneStorage() {
     }
     fm.filter(x => x[1] === -1).forEach(([k]) => localStorage.removeItem(k));
     const keep = fm.filter(x => x[1] !== -1).sort((a, b) => b[1] - a[1]);
-    keep.slice(40).forEach(([k]) => localStorage.removeItem(k));
+    // 還原權息用的除權息／減資小檔（每份約 0～5KB）另外算，留 80 份，不擠掉法人、財報的 40 份
+    const adjK = x => /DividendResult|CapitalReduction|SplitPrice/.test(x[0]);
+    keep.filter(x => !adjK(x)).slice(40).concat(keep.filter(adjK).slice(80)).forEach(([k]) => localStorage.removeItem(k));
   } catch (e) { console.warn('pruneStorage', e); }
 }
 
@@ -1499,6 +1558,9 @@ document.addEventListener('DOMContentLoaded', () => {
       if ((key === 'showMargin' || key === 'showHolding' || key === 'showMain' || key === 'showPat') && klineOpts[key] && currentStock && klineInterval === '1d') klineLoadLayers(currentStock, null);
     });
   });
+
+  klAdjPaintBtn();
+  $('#kl-adj-btn').addEventListener('click', klAdjToggle);
 
   $$('#kline-layers [data-indicator]').forEach(btn => {
     btn.addEventListener('click', () => {

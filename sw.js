@@ -1,4 +1,4 @@
-const CACHE = 'qingchoumaka-v139';
+const CACHE = 'qingchoumaka-v140';
 const ASSETS = [
   './',
   'index.html',
