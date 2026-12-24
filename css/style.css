@@ -1031,3 +1031,15 @@ body {
 .hm-rank #rk-sub { display: none; }
 .hm-rank #rk-summary { align-items: center; padding: 6px 12px; }
 .hm-rank #rk-list { padding: 0 6px; }
+/* 選股「中長線」（2026-12-24，screener.js；mk/ml.json） */
+.scr-chip.obs { color: #aab3c2; border-style: dashed; }
+.scr-chip.obs.on { color: #f2c744; }
+.ml-card { margin: 8px 0 4px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 13px; line-height: 1.5; }
+.ml-card .ml-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.ml-card .ml-ok { font-size: 12px; color: #f2c744; }
+.ml-card .ml-no { font-size: 12px; color: #aab3c2; }
+.ml-card table { width: 100%; margin: 6px 0; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.ml-card th, .ml-card td { padding: 3px 0; text-align: right; font-weight: 400; }
+.ml-card th { color: var(--text-dim); }
+.ml-card th:first-child, .ml-card td:first-child { text-align: left; }
+.ml-card .dim { font-size: 12px; }
