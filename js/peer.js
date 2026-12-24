@@ -8,7 +8,7 @@ const PeShard = {};
 async function peShard(id) {
   const k = String(id).slice(0, 2);
   if (!PeShard[k] || Date.now() - PeShard[k].at > 6 * 3600e3) {
-    PeShard[k] = { at: Date.now(), p: fetch(`mk/pe/${k}.json?t=${Math.floor(Date.now() / 36e5)}`).then(r => r.ok ? r.json() : null).catch(() => null) };
+    PeShard[k] = { at: Date.now(), p: fetchT(`mk/pe/${k}.json?t=${Math.floor(Date.now() / 36e5)}`).then(r => r.ok ? r.json() : null).catch(() => null) };
   }
   return PeShard[k].p;
 }
@@ -149,4 +149,40 @@ async function paintPeCompare(stock, G, grp, gname, rows, me) {
   chart.addSeries(LightweightCharts.LineSeries, { ...o, color: '#38d6f5' }).setData(pts(gser));
   if (my) chart.addSeries(LightweightCharts.LineSeries, { ...o, color: '#ffd166' }).setData(pts(my));
   showAllBars(chart, months.length - from);
+}
+
+// 獲利頁籤最上面：現在貴不貴（2026-12-24，v144）。新手最常問的一題，原本要滑到營收最下面才看得到。
+// 只說「現在的本益比在哪裡」：跟自己過去比（mk/pe）、跟同業中位數比（mk/pe_grp）。不寫便宜／昂貴、不是買賣建議。
+async function paintPeNow(stock) {
+  const box = $('#pe-now');
+  if (!box) return;
+  box.innerHTML = '';
+  const sid = stock.stock_id;
+  if (/^00/.test(sid)) return;
+  try {
+    const [V, G, I, sh] = await Promise.all([Mk.load('val'), Mk.load('pe_grp').catch(() => null), Mk.load('ind').catch(() => null), peShard(sid)]);
+    const v = V.s[sid];
+    if (currentStock !== stock || !v) return;
+    const pe = v[0], pb = v[2];
+    const mine = sh && sh.s[sid], ser = mine ? mine.filter(x => x != null) : [];
+    const p = pe != null && ser.length >= 24 ? pePctile(ser, pe) : null, yrs = Math.round(ser.length / 12);
+    const grp = G && G.mem ? Object.keys(G.mem).find(k => G.mem[k].includes(sid)) || (I && I.s[sid]) : null;
+    const g = grp && G.g[grp] ? G.g[grp][G.g[grp].length - 1][0] : null, gn = grp ? (G.names[grp] || (I && I.names[grp]) || '') : '';
+    const peer = g != null ? `同業（${mkEsc(gn)}）中間值 <b>${g}</b> 倍${pe != null ? `，這檔比較${Math.abs(pe / g - 1) < 0.05 ? '接近' : pe > g ? '高' : '低'}` : ''}` : '';
+    box.innerHTML = `<div class="pn">
+      <div class="pn-h"><span>本益比位置</span><b>${pe != null ? `${pe} 倍` : '沒有本益比'}</b></div>
+      ${pe == null ? `<p>近四季加起來是虧損，沒有本益比${pb ? `。股價淨值比 <b>${pb}</b> 倍` : ''}。</p>` : ''}
+      ${p != null ? `<div class="pn-bar" role="img" aria-label="過去 ${yrs} 年裡，比 ${p}% 的月份高"><i style="left:${Math.min(98, Math.max(2, p))}%"></i></div>
+        <div class="pn-ax"><span>過去最低</span><span>過去最高</span></div>
+        <p>比自己過去 ${yrs} 年 <b>${p}%</b> 的月份高。</p>` : ''}
+      ${peer ? `<p>${peer}。</p>` : ''}
+      <button type="button" class="pn-go">跟同業一檔一檔比 ›</button></div>`;
+    box.querySelector('.pn-go').addEventListener('click', () => {
+      const b = document.querySelector('.tab-btn[data-tab="revenue"]');
+      if (!b) return;
+      b.click();
+      // 營收圖晚一點才畫好、會把下面往下推 → 0.7 秒後再對一次位置
+      [60, 700].forEach(ms => setTimeout(() => { const el = $('#peer-box'); if (el && $('#pane-revenue').classList.contains('active')) el.scrollIntoView({ block: 'start' }); }, ms));
+    });
+  } catch (e) { /* 沒資料就不顯示 */ }
 }

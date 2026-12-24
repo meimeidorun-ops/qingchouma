@@ -84,8 +84,12 @@ async function wlPaintTrend() {
 // 點表頭最左邊「?」看口徑說明
 document.addEventListener('click', ev => {
   if (!ev.target.closest('#wl-head-help')) return;
-  alert('1日／5日／20日：最近 N 個交易日「外資＋投信」買賣超合計，占 20 日均量的比例。\n' +
-    '1日：≥8% 小買、≥25% 大買\n5日：≥4% 小買、≥12% 大買\n20日：≥3% 小買、≥10% 大買\n（賣方向相同；合計不到 30 張算中立）\n\n' +
-    '資料是收盤後的法人買賣超（約晚上 9 點半更新，表頭有日期），盤中不會變。不含自營商（多是避險）；ETF、DR 不判斷（顯示 —）。\n' +
-    '投信調整 ETF 成分股時可能出現假的「大買／大賣」。只描述籌碼、不是預測，也不是買賣建議。');
+  showModal(`<div class="modal-title">1日／5日／20日 小格子</div>
+    <p class="md-p">最近 1、5、20 個交易日，<b>外資＋投信</b>合起來買超還是賣超，跟這檔平常的成交量比。</p>
+    <div class="md-legend"><span class="wlt-box up big">買</span>大買<span class="wlt-box up">買</span>小買<span class="wlt-box">—</span>中立<span class="wlt-box down">賣</span>小賣<span class="wlt-box down big">賣</span>大賣</div>
+    <details class="md-more"><summary>怎麼算的</summary>
+      <p class="md-p">買賣超張數 ÷（近 20 日平均成交量 × 天數）：<br>1日：8% 以上小買、25% 以上大買<br>5日：4% 以上小買、12% 以上大買<br>20日：3% 以上小買、10% 以上大買<br>賣的方向相同；合計不到 30 張算中立。</p>
+      <p class="md-p">不含自營商（多是避險）。ETF、DR 不判斷，顯示「—」。投信調整 ETF 成分股時，可能出現假的大買或大賣。</p></details>
+    <p class="hint">收盤後的資料，晚上更新，盤中不會變。只描述籌碼，不是買賣建議。</p>
+    <button class="modal-btn" style="text-align:center;margin-top:12px" onclick="closeModal()">關閉</button>`);
 });

@@ -2,8 +2,8 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
-<meta name="theme-color" content="#0d1117">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0D14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="輕籌碼">
@@ -14,7 +14,7 @@
 <script>
 // 版本號：每次改前端跟 sw.js 的 CACHE 一起 +1。所有 js/css 網址都帶這個版本，
 // 剛部署完 CDN 還沒全部換新時，才不會載到「新舊混在一起」的檔案（2026-10-13 發生過：新 radar.js 配舊 app.js → 載入失敗）。
-window.APP_V = '143';
+window.APP_V = '144';
 document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 </script>
 </head>
@@ -28,11 +28,11 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
       <div class="spacer"></div>
       <button class="icon-btn" id="btn-rank" aria-label="全市場排行">📊</button>
       <button class="icon-btn" id="btn-radar" aria-label="權證分點雷達">🎯</button>
-      <button class="icon-btn" id="btn-portfolio" aria-label="操作計畫">💼</button>
-      <button class="icon-btn" id="btn-settings">⚙</button>
+      <button class="icon-btn" id="btn-portfolio" aria-label="我的持股">💼</button>
+      <button class="icon-btn" id="btn-settings" aria-label="設定">⚙</button>
     </div>
     <div class="search-box">
-      <input type="text" id="search-input" placeholder="搜尋股票代碼或名稱，例如 2330 或 台積電" autocomplete="off">
+      <input type="text" id="search-input" placeholder="輸入名稱或代號，例如 台積電、2330" autocomplete="off">
     </div>
     <div class="search-results" id="search-results"></div>
 
@@ -52,12 +52,12 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
     <div class="wl-bar">
       <button class="wl-sort" id="wl-sort" title="切換排序">排序：分數 高→低</button>
       <button class="wl-sort" id="wl-score-mode" title="切換評分版本">評分：積極</button>
-      <button class="wl-sort" id="wl-extra" title="清單多顯示一個籌碼數字">欄位：無</button>
+      <button class="wl-sort" id="wl-extra" title="清單多顯示一個籌碼數字">多顯示：無</button>
       <div class="wl-updated" id="wl-updated"></div>
     </div>
-    <div class="guest-note" id="guest-note" hidden>訪客模式：清單只存在這台裝置，別人看不到；預估 EPS、評分、操作計畫是擁有者功能。<br>是擁有者？到 ⚙ 設定填「後端寫入密碼」。</div>
+    <div class="guest-note" id="guest-note" hidden>清單只存在這支手機。<button type="button" data-ge="help">使用說明</button><button type="button" data-ge="login">有密碼，登入同步</button></div>
     <div class="wl-head" id="wl-head" hidden>
-      <div class="wlh-left">自選股 <span id="wl-head-date" class="wlh-date"></span> <span id="wl-head-help" class="wlh-help">?</span></div>
+      <div class="wlh-left">自選股 <span id="wl-head-date" class="wlh-date"></span> <button type="button" id="wl-head-help" class="wlh-help" aria-label="小格子是什麼意思">?</button></div>
       <div class="wlh-trend"><span>1<br>日</span><span>5<br>日</span><span>20<br>日</span></div>
       <div class="wlh-right">股價<br>漲跌</div>
     </div>
@@ -67,7 +67,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
   <!-- ================= DETAIL ================= -->
   <section id="screen-detail" class="screen">
     <div class="detail-header">
-      <div class="dh-left"><button class="back-btn" id="btn-back">‹</button></div>
+      <div class="dh-left"><button class="back-btn" id="btn-back" aria-label="返回">‹</button></div>
       <div class="dh-center">
         <button class="nav-btn" id="btn-prev" aria-label="上一檔">◀</button>
         <div class="detail-title">
@@ -81,7 +81,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
           <div class="dq-price" id="dq-price">—</div>
           <div class="dq-change" id="dq-change">—</div>
         </div>
-        <button class="star-btn" id="btn-star">☆</button>
+        <button class="star-btn" id="btn-star" aria-label="加入或移出自選">☆</button>
       </div>
     </div>
     <div class="dt-card collapsed" id="dt-card" hidden>
@@ -98,7 +98,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
       <button class="tab-btn" data-tab="etf" hidden>ETF</button>
       <button class="tab-btn" data-tab="kline">K 線</button>
       <button class="tab-btn" data-tab="inst">法人買賣超</button>
-      <button class="tab-btn" data-tab="margin">資券</button>
+      <button class="tab-btn" data-tab="margin">融資融券</button>
       <button class="tab-btn" data-tab="branch">分點</button>
       <button class="tab-btn" data-tab="holders">大戶</button>
       <button class="tab-btn" data-tab="revenue">營收</button>
@@ -106,6 +106,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
       <button class="tab-btn" data-tab="div">股利</button>
       <button class="tab-btn" data-tab="news">新聞</button>
     </div>
+    <div class="tab-hint" id="tab-hint" hidden></div>
 
     <div class="tab-content">
       <div class="tab-pane active" id="pane-rt">
@@ -182,8 +183,8 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
           <button class="range-btn" data-who="d">自營商</button>
         </div>
         <div class="legend-row">
-          <span><span class="dot" style="background:#e6413c"></span>單日<span class="inst-who-nm">合計</span>買超</span>
-          <span><span class="dot" style="background:#1fa363"></span>單日<span class="inst-who-nm">合計</span>賣超</span>
+          <span><span class="dot" style="background:var(--up)"></span>單日<span class="inst-who-nm">合計</span>買超</span>
+          <span><span class="dot" style="background:var(--down)"></span>單日<span class="inst-who-nm">合計</span>賣超</span>
           <span><span class="dot" style="background:#f2c744"></span>累計買賣超(右軸)</span>
         </div>
         <div class="chart-container" id="chart-inst"></div>
@@ -203,8 +204,8 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
           <button class="range-btn" data-range="365">1年</button>
         </div>
         <div class="legend-row">
-          <span><span class="dot" style="background:#e6413c"></span>融資餘額（右軸）</span>
-          <span><span class="dot" style="background:#1fa363"></span>融券餘額（左軸）</span>
+          <span><span class="dot" style="background:var(--up)"></span>融資餘額（右軸）</span>
+          <span><span class="dot" style="background:var(--down)"></span>融券餘額（左軸）</span>
           <span><span class="dot" style="background:#c9d1d9"></span>股價</span>
         </div>
         <div class="chart-container" id="chart-margin"></div>
@@ -237,13 +238,13 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
       <div class="tab-pane" id="pane-revenue">
         <div class="legend-row">
           <span><span class="dot" style="background:#7aa2f7"></span>單月營收</span>
-          <span><span class="dot" style="background:#f2c744"></span>年增率 YoY%（右軸）</span>
+          <span><span class="dot" style="background:#f2c744"></span>年增率（右軸）</span>
         </div>
         <div class="chart-container" id="chart-revenue"></div>
         <div class="section-label">近期明細（千元）</div>
         <div class="table-wrap">
           <table class="data-table compact" id="table-revenue">
-            <thead><tr><th>月份</th><th>營收</th><th>MoM%</th><th>YoY%</th></tr></thead>
+            <thead><tr><th>月份</th><th>營收</th><th>月增%</th><th>年增%</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -251,11 +252,13 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
       </div>
 
       <div class="tab-pane" id="pane-profit">
+        <div id="pe-now"></div>
         <div class="legend-row">
-          <span><span class="dot" style="background:#e6413c"></span>EPS（元／季）</span>
+          <span><span class="dot" style="background:var(--up)"></span>EPS（元／季）</span>
         </div>
         <div class="chart-container" id="chart-profit"></div>
 
+        <div class="owner-only">
         <div class="section-label">預估EPS（自行輸入）</div>
         <div class="eps-edit-row">
           <div class="eps-field">
@@ -270,6 +273,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
         </div>
         <div class="eps-pe-row" id="eps-pe-row"></div>
         <p class="hint" id="eps-status"></p>
+        </div>
 
         <div class="section-label">近期財報（億元）</div>
         <div class="table-wrap">
@@ -315,8 +319,8 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
           <button class="range-btn" data-mode="ppl">持股人數</button>
         </div>
         <div class="legend-row">
-          <span><span class="dot" style="background:#e6413c"></span>大戶（右軸）</span>
-          <span><span class="dot" style="background:#1fa363"></span>散戶（左軸）</span>
+          <span><span class="dot" style="background:var(--up)"></span>大戶（右軸）</span>
+          <span><span class="dot" style="background:var(--down)"></span>散戶（左軸）</span>
           <span><span class="dot" style="background:#c9d1d9"></span>股價</span>
         </div>
         <div class="chart-container" id="chart-holders"></div>
@@ -335,8 +339,8 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
   <!-- ================= PORTFOLIO（操作計畫） ================= -->
   <section id="screen-portfolio" class="screen">
     <div class="topbar">
-      <button class="back-btn" id="btn-pf-back" style="background:none;border:none;color:var(--text);font-size:20px;">‹</button>
-      <div class="title">操作計畫</div>
+      <button class="back-btn" id="btn-pf-back" aria-label="返回">‹</button>
+      <div class="title">我的持股</div>
       <div class="spacer"></div>
       <button class="icon-btn" id="btn-pf-settings" aria-label="計畫規則">⚙</button>
       <button class="icon-btn" id="btn-pf-add" aria-label="新增買進">＋</button>
@@ -358,7 +362,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
   <!-- ================= 權證分點雷達（全市場） ================= -->
   <section id="screen-radar" class="screen">
     <div class="topbar">
-      <button class="back-btn" id="btn-rd-back" style="background:none;border:none;color:var(--text);font-size:20px;">‹</button>
+      <button class="back-btn" id="btn-rd-back" aria-label="返回">‹</button>
       <div class="title">權證分點雷達</div>
       <div class="spacer"></div>
     </div>
@@ -370,7 +374,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
         <button class="range-btn" data-n="20">近20日</button>
       </div>
       <div class="range-bar">
-        <button class="range-btn" id="rd-steady">🔁 只看持續買進</button>
+        <button class="range-btn" id="rd-steady">只看持續買進</button>
         <button class="range-btn" id="rd-nohq">排除總公司</button>
       </div>
       <div class="branch-summary" id="rd-summary"></div>
@@ -381,8 +385,8 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
   <!-- ================= 極端行情選股（2026-11-22） ================= -->
   <section id="screen-report" class="screen">
     <div class="topbar">
-      <button class="back-btn" id="btn-report-back" style="background:none;border:none;color:var(--text);font-size:20px;">‹</button>
-      <div class="title">📰 盤後報告</div>
+      <button class="back-btn" id="btn-report-back" aria-label="返回">‹</button>
+      <div class="title">盤後報告</div>
       <div class="spacer"></div>
     </div>
     <div class="pf-scroll"><div id="report-body"></div></div>
@@ -390,8 +394,8 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 
   <section id="screen-fn" class="screen">
     <div class="topbar">
-      <button class="back-btn" id="btn-fn-back" style="background:none;border:none;color:var(--text);font-size:20px;">‹</button>
-      <div class="title">🗞 財經重點新聞</div>
+      <button class="back-btn" id="btn-fn-back" aria-label="返回">‹</button>
+      <div class="title">財經重點新聞</div>
       <div class="spacer"></div>
     </div>
     <div class="pf-scroll"><div id="fn-body"></div></div>
@@ -399,8 +403,8 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 
   <section id="screen-xg" class="screen">
     <div class="topbar">
-      <button class="back-btn" id="btn-xg-back" style="background:none;border:none;color:var(--text);font-size:20px;">‹</button>
-      <div class="title">🧭 小哥戰法篩選</div>
+      <button class="back-btn" id="btn-xg-back" aria-label="返回">‹</button>
+      <div class="title">小哥戰法篩選</div>
       <div class="spacer"></div>
     </div>
     <div class="pf-scroll"><div id="xg-body"></div></div>
@@ -408,8 +412,8 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 
   <section id="screen-panic" class="screen">
     <div class="topbar">
-      <button class="back-btn" id="btn-panic-back" style="background:none;border:none;color:var(--text);font-size:20px;">‹</button>
-      <div class="title">🔥 極端行情選股</div>
+      <button class="back-btn" id="btn-panic-back" aria-label="返回">‹</button>
+      <div class="title">極端行情選股</div>
       <div class="spacer"></div>
     </div>
     <div class="pf-scroll"><div id="panic-body"></div></div>
@@ -418,7 +422,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
   <!-- ================= 國際盤（2026-11-21）：台指期（含夜盤）、美股指數與期貨、台股 ADR ================= -->
   <section id="screen-global" class="screen">
     <div class="topbar">
-      <button class="back-btn" id="btn-glb-back" style="background:none;border:none;color:var(--text);font-size:20px;">‹</button>
+      <button class="back-btn" id="btn-glb-back" aria-label="返回">‹</button>
       <div class="title">國際盤・電子盤</div>
       <div class="spacer"></div>
     </div>
@@ -442,13 +446,11 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
   <!-- ================= 大盤（2026-10-22）：指數走勢／K線、三大法人買賣金額、融資融券 ================= -->
   <section id="screen-index" class="screen">
     <div class="topbar">
-      <button class="back-btn" id="btn-ix-back" style="background:none;border:none;color:var(--text);font-size:20px;">‹</button>
+      <button class="back-btn" id="btn-ix-back" aria-label="返回">‹</button>
       <div class="title">大盤</div>
       <div class="spacer"></div>
     </div>
     <div class="pf-scroll">
-      <div id="ix-temp"></div>
-      <div id="ix-val"></div>
       <div class="range-bar" id="ix-mkt">
         <button class="range-btn active" data-m="tse">加權指數</button>
         <button class="range-btn" data-m="otc">櫃買指數</button>
@@ -466,7 +468,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
       </div>
       <div class="range-bar" id="ix-layers" style="padding-top:0">
         <button class="range-btn active" data-layer="inst">法人</button>
-        <button class="range-btn active" data-ind="">無</button>
+        <button class="range-btn active" data-ind="">不加指標</button>
         <button class="range-btn" data-ind="kd">KD</button>
         <button class="range-btn" data-ind="macd">MACD</button>
       </div>
@@ -478,6 +480,8 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
       <div class="kl-info" id="ix-kl-info"></div>
       <div class="chart-container tall" id="ix-chart"></div>
       <p class="hint" id="ix-note" style="padding:4px 16px 0"></p>
+      <div id="ix-temp"></div>
+      <div id="ix-val"></div>
 
       <div class="section-label">三大法人買賣超（億元）</div>
       <div class="range-bar" id="ix-inst-who" style="padding-top:0">
@@ -496,8 +500,8 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 
       <div class="section-label">融資融券</div>
       <div class="legend-row">
-        <span><span class="dot" style="background:#e6413c"></span>融資餘額（億，右軸）</span>
-        <span><span class="dot" style="background:#1fa363"></span>融券餘額（張，左軸）</span>
+        <span><span class="dot" style="background:var(--up)"></span>融資餘額（億，右軸）</span>
+        <span><span class="dot" style="background:var(--down)"></span>融券餘額（張，左軸）</span>
         <span><span class="dot" style="background:#c9d1d9"></span>指數</span>
       </div>
       <div class="chart-container" id="ix-margin-chart"></div>
@@ -514,16 +518,26 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
   <!-- ================= 全市場排行 ================= -->
   <section id="screen-rank" class="screen">
     <div class="topbar">
-      <button class="back-btn" id="btn-rk-back" style="background:none;border:none;color:var(--text);font-size:20px;">‹</button>
-      <div class="title">全市場排行</div>
+      <button class="back-btn" id="btn-rk-back" aria-label="返回">‹</button>
+      <div class="title">排行選股</div>
       <div class="spacer"></div>
     </div>
     <div class="pf-scroll">
-      <div class="range-bar" id="rk-cat" style="flex-wrap:wrap"></div>
-      <div class="range-bar" id="rk-sub" style="flex-wrap:wrap;padding-top:0"></div>
+      <div class="range-bar" id="rk-cat"></div>
+      <div class="range-bar" id="rk-sub"></div>
       <div class="branch-summary" id="rk-summary"></div>
       <div id="rk-list"></div>
     </div>
+  </section>
+
+  <!-- ================= 使用說明（2026-12-24，js/guide.js） ================= -->
+  <section id="screen-help" class="screen">
+    <div class="topbar">
+      <button class="back-btn" id="btn-help-back" aria-label="返回">‹</button>
+      <div class="title">使用說明</div>
+      <div class="spacer"></div>
+    </div>
+    <div class="pf-scroll"><div id="help-body"></div></div>
   </section>
 
   <div class="modal" id="modal"><div class="modal-card" id="modal-card"></div></div>
@@ -531,34 +545,37 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
   <!-- ================= SETTINGS ================= -->
   <section id="settings-panel" class="settings-panel">
     <div class="topbar">
-      <button class="back-btn" id="btn-settings-close" style="background:none;border:none;color:var(--text);font-size:20px;">‹</button>
+      <button class="back-btn" id="btn-settings-close" aria-label="返回">‹</button>
       <div class="title">設定</div>
     </div>
     <div class="settings-body">
-      <label for="token-input">FinMind API Token（選填）</label>
-      <input type="text" id="token-input" placeholder="貼上你的 FinMind Token">
-      <p class="hint">
-        免登入每小時可查 300 次，註冊並填入 Token 後可提升到每小時 600 次。
-        前往 finmindtrade.com 免費註冊取得 Token。資料每日更新，盤中價格可能延遲。
-      </p>
-      <label for="backend-token-input" style="margin-top:8px;">後端寫入密碼（必填一次）</label>
-      <input type="password" id="backend-token-input" placeholder="貼上寫入密碼" autocomplete="off">
-      <p class="hint" id="backend-token-hint">
-        新增/刪除自選股、改 EPS、看「操作計畫」都需要。每台手機或電腦填一次，只存在這台裝置。
-      </p>
-      <button class="save" id="btn-save-token">儲存</button>
+      <div class="set-card">
+        <label for="backend-token-input">擁有者密碼<small>一般使用免填</small></label>
+        <input type="password" id="backend-token-input" placeholder="貼上密碼" autocomplete="off">
+        <p class="hint" id="backend-token-hint">填了會同步自選清單、預估 EPS 和「我的持股」。每台手機或電腦填一次，只存在這台裝置；清空再儲存就是登出。</p>
+        <details class="set-more"><summary>進階：FinMind 資料授權碼<small>免填</small></summary>
+          <input type="text" id="token-input" placeholder="貼上 FinMind Token" autocomplete="off" aria-label="FinMind 資料授權碼">
+          <p class="hint">不填也能用（每小時 300 次）。查很多檔、常看到「載入失敗」時，到 finmindtrade.com 免費註冊拿授權碼，可以提高到每小時 600 次。</p>
+        </details>
+        <button class="save" id="btn-save-token">儲存</button>
+        <p class="hint" id="token-status" role="status"></p>
+      </div>
 
-      <label for="import-input" style="margin-top:8px;">匯入自選股</label>
-      <textarea id="import-input" rows="4" placeholder="貼上股票代碼，用逗號或換行分隔，例如：2330,2454,2317" style="width:100%;padding:10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-elev);color:var(--text);margin-bottom:10px;font-family:inherit;resize:vertical;"></textarea>
-      <button class="save" id="btn-import" style="background:var(--bg-elev);color:var(--text);border:1px solid var(--border);margin-bottom:8px;">匯入</button>
-      <p class="hint" id="import-status"></p>
+      <div class="set-card">
+        <label for="import-input">一次加入很多檔自選</label>
+        <textarea id="import-input" rows="3" placeholder="貼上股票代號，用逗號或換行分開，例如 2330,2454,2317"></textarea>
+        <button class="save sub" id="btn-import">加入</button>
+        <p class="hint" id="import-status" role="status"></p>
+      </div>
 
-      <label for="anchors-input" style="margin-top:16px;">匯入定錨週報（標的＋預估EPS）</label>
-      <textarea id="anchors-input" rows="4" placeholder="打開定錨週報網頁，全選複製後貼在這裡" style="width:100%;padding:10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-elev);color:var(--text);margin-bottom:10px;font-family:inherit;resize:vertical;"></textarea>
-      <button class="save" id="btn-anchors-parse" style="background:var(--bg-elev);color:var(--text);border:1px solid var(--border);margin-bottom:8px;">解析</button>
-      <div id="anchors-preview" class="hint"></div>
-      <button class="save" id="btn-anchors-apply" style="display:none;margin-top:8px;">確認加入／更新</button>
-      <p class="hint" id="anchors-status"></p>
+      <div class="set-card owner-only">
+        <label for="anchors-input">匯入定錨週報（標的＋預估 EPS）</label>
+        <textarea id="anchors-input" rows="3" placeholder="打開定錨週報網頁，全選複製後貼在這裡"></textarea>
+        <button class="save sub" id="btn-anchors-parse">解析</button>
+        <div id="anchors-preview" class="hint"></div>
+        <button class="save" id="btn-anchors-apply" style="display:none">確認加入／更新</button>
+        <p class="hint" id="anchors-status" role="status"></p>
+      </div>
     </div>
   </section>
 
@@ -568,7 +585,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js"></script>
 <script>
 // 載入順序有意義（共用全域）；新增 js 檔加在這個清單裡
-['api', 'backend', 'indicators', 'kpattern', 'charts', 'kladj', 'app', 'tab-chips', 'tab-fundamental', 'divtab', 'sdog', 'import', 'portfolio', 'radar', 'market', 'taiex', 'mgratio', 'temp', 'etf', 'etfhold', 'tpcard', 'global', 'screener', 'news', 'notice', 'chipturn', 'sigstats', 'intramove', 'chipsum', 'wlextra', 'wltrend','panic', 'insight', 'peer', 'report', 'xiaoge', 'finnews', 'sectorquad', 'heatmap', 'mktcard', 'dtcard', 'backnav', 'navbar']
+['icons', 'api', 'backend', 'indicators', 'kpattern', 'charts', 'kladj', 'app', 'tab-chips', 'tab-fundamental', 'divtab', 'sdog', 'import', 'portfolio', 'radar', 'market', 'taiex', 'mgratio', 'temp', 'etf', 'etfhold', 'tpcard', 'global', 'screener', 'news', 'notice', 'chipturn', 'sigstats', 'intramove', 'chipsum', 'wlextra', 'wltrend','panic', 'insight', 'peer', 'report', 'xiaoge', 'finnews', 'sectorquad', 'heatmap', 'mktcard', 'dtcard', 'backnav', 'guide', 'navbar', 'navback']
   .forEach(n => document.write('<script src="js/' + n + '.js?v=' + APP_V + '"><\/script>'));
 </script>
 <script>

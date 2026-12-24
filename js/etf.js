@@ -95,7 +95,7 @@ async function loadEtf() {
     if (h) etfDrawHist(H, h);
     etfDrawPeople(stock, tk);
   } catch (err) {
-    if (tabLive('etf', tk, stock)) box.innerHTML = `<div class="error-msg">載入失敗：${err.message}</div>`;
+    if (tabLive('etf', tk, stock)) box.innerHTML = `<div class="error-msg can-retry">載入失敗：${errText(err)}</div>`;
   }
 }
 
@@ -128,7 +128,7 @@ async function etfDrawPeople(stock, tk) {
     const note = el.nextElementSibling;
     if (note && a) note.innerHTML = `最新 ${numFmt(b)} 人，${data.length} 週前 ${numFmt(a)} 人（${b >= a ? '+' : ''}${((b / a - 1) * 100).toFixed(1)}%）。受益人數增加＝持有的人變多。三大法人買賣在「法人買賣超」頁籤。`;
   } catch (e) {
-    if (el && tabLive('etf', tk, stock)) el.innerHTML = `<div class="error-msg">集保資料載入失敗：${e.message}</div>`;
+    if (el && tabLive('etf', tk, stock)) el.innerHTML = `<div class="error-msg can-retry">集保資料載入失敗：${errText(e)}</div>`;
   }
 }
 

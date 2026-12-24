@@ -31,7 +31,7 @@
       const chips = [...el('dt-insight').querySelectorAll('.ins-chip')].map(c => {
         const lbl = (c.querySelector('i') || {}).textContent || '';
         const txt = c.textContent.replace(lbl, '').trim();
-        return `<span class="ds-chip ${[...c.classList].filter(k => k !== 'ins-chip').join(' ')}"><span class="dim">${lbl.slice(0, 1)}</span>${txt}</span>`;
+        return `<span class="ds-chip ${[...c.classList].filter(k => k !== 'ins-chip').join(' ')}"><span class="dim">${lbl}</span>${txt}</span>`;
       });
       if (chips.length) parts.push(`<span class="ds-item">${chips.join('')}</span>`);
     }

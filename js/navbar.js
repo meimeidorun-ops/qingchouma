@@ -1,14 +1,14 @@
 // 底部導覽列（2026-11-22）：仿籌碼K線，把首頁上方的 📊🎯💼⚙ 和各大功能收到最下面一排。
 // 主要畫面（自選、大盤、排行、國際）顯示；個股頁、設定頁、搜尋時不顯示（不擋內容）。
-const NAV_SCREENS = { 'screen-home': 'home', 'screen-index': 'index', 'screen-rank': 'rank', 'screen-global': 'global', 'screen-radar': 'more', 'screen-portfolio': 'more', 'screen-panic': 'more', 'screen-report': 'more', 'screen-xg': 'more', 'screen-fn': 'more' };
+const NAV_SCREENS = { 'screen-home': 'home', 'screen-index': 'index', 'screen-rank': 'rank', 'screen-global': 'global', 'screen-radar': 'more', 'screen-portfolio': 'more', 'screen-panic': 'more', 'screen-report': 'more', 'screen-xg': 'more', 'screen-fn': 'more', 'screen-help': 'more' };
 
 (() => {
   const nav = document.createElement('nav');
   nav.id = 'bottom-nav';
   nav.innerHTML = [
     // 12/18（v137）：「排行」「選股」開同一個畫面 → 合成一顆「排行選股」（排行頁第一個分類就是 🔎選股，記住上次看的分類）
-    ['home', '★', '自選'], ['index', '📈', '大盤'], ['rank', '📊', '排行選股'], ['global', '🌐', '國際'], ['more', '☰', '更多'],
-  ].map(([k, ic, lb]) => `<button data-nav="${k}"><span class="bn-ic">${ic}</span><span class="bn-lb">${lb}</span></button>`).join('');
+    ['home', '自選'], ['index', '大盤'], ['rank', '排行選股'], ['global', '國際'], ['more', '更多'],
+  ].map(([k, lb]) => `<button data-nav="${k}"><span class="bn-ic">${icon(k)}</span><span class="bn-lb">${lb}</span></button>`).join('');
   document.body.appendChild(nav);
   document.body.classList.add('has-bnav');
 
@@ -25,21 +25,22 @@ const NAV_SCREENS = { 'screen-home': 'home', 'screen-index': 'index', 'screen-ra
   markActive((document.querySelector('.screen.active') || {}).id);
 
   const openMore = () => {
-    showModal(`<div class="modal-title">更多功能</div>
-      <div class="bn-more">
-        <button data-m="report"><span>📰</span>盤後報告<small>族群強弱、資金焦點、自選股重點</small></button>
-        <button data-m="finnews"><span>🗞</span>財經重點新聞<small>頭條、台股、國際股市、總經匯市</small></button>
-        <button data-m="xiaoge"><span>🧭</span>小哥戰法篩選<small>地板股、處置股、浪子回頭、開布林</small></button>
-        <button data-m="panic"><span>🔥</span>極端行情選股<small>恐慌期歷史上表現較好的條件</small></button>
-        <button data-m="radar"><span>🎯</span>權證分點雷達<small>全市場分點買權證排行</small></button>
-        <button data-m="portfolio"><span>💼</span>操作計畫<small>持股紀錄與建議</small></button>
-        <button data-m="settings"><span>⚙</span>設定<small>密碼、FinMind、匯入</small></button>
-      </div>
-      <button class="modal-btn" id="bn-more-close" style="text-align:center;margin-top:8px">關閉</button>`);
+    // 訪客：使用說明放第一個、不列「我的持股」（那是擁有者的紀錄）；擁有者：使用說明放在設定上面
+    const own = isOwner(), help = ['help', '使用說明', '怎麼用、名詞小辭典'];
+    const items = [...(own ? [] : [help]),
+      ['report', '盤後報告', '族群強弱、資金焦點、自選股重點'], ['finnews', '財經重點新聞', '頭條、台股、國際股市、總經匯市'],
+      ['xiaoge', '小哥戰法篩選', '地板股、處置股、浪子回頭、開布林'], ['panic', '極端行情選股', '大跌時，過去表現較好的條件'],
+      ['radar', '權證分點雷達', '哪些分公司在買哪些股票的權證'],
+      ...(own ? [['portfolio', '我的持股', '買賣紀錄、損益、操作計畫'], help] : []),
+      ['settings', '設定', own ? '密碼、匯入自選、定錨週報' : '登入同步、一次加入很多檔']];
+    showModal(`<div class="modal-title">更多</div>
+      <div class="bn-more">${items.map(([k, t, s]) => `<button data-m="${k}"><span>${icon(k)}</span>${t}<small>${s}</small></button>`).join('')}</div>
+      <button class="modal-btn" id="bn-more-close" style="text-align:center;margin-top:12px">關閉</button>`);
     $('#bn-more-close').addEventListener('click', closeModal);
     document.querySelectorAll('.bn-more [data-m]').forEach(b => b.addEventListener('click', () => {
       closeModal();
       const m = b.dataset.m;
+      if (m === 'help') { openHelp(); return; }
       if (m === 'panic') { if (typeof openPanic === 'function') openPanic(); return; }
       if (m === 'xiaoge') { if (typeof openXiaoge === 'function') { Xg.fromStock = false; openXiaoge(); } return; }
       if (m === 'finnews') { if (typeof openFinNews === 'function') openFinNews(); return; }
@@ -53,8 +54,10 @@ const NAV_SCREENS = { 'screen-home': 'home', 'screen-index': 'index', 'screen-ra
     const b = e.target.closest('button[data-nav]');
     if (!b) return;
     const k = b.dataset.nav;
-    if (typeof Ix !== 'undefined' && Ix.timer && k !== 'index') clearInterval(Ix.timer);
-    if (typeof GLB !== 'undefined' && GLB.timer && k !== 'global') clearInterval(GLB.timer);
+    $('#settings-panel').classList.remove('active');  // 設定頁蓋在最上面，不先關掉會像沒反應
+    if (k !== 'more') closeModal();
+    if (typeof Ix !== 'undefined' && Ix.timer && k !== 'index' && k !== 'more') clearInterval(Ix.timer);
+    if (typeof GLB !== 'undefined' && GLB.timer && k !== 'global' && k !== 'more') clearInterval(GLB.timer);
     if (k === 'home') goHome();
     else if (k === 'index') openIndex('tse');
     else if (k === 'global') openGlobal();

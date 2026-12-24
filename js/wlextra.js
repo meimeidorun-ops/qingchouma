@@ -5,18 +5,21 @@ const WLX = [
 ];
 let wlExtra = (() => { try { return localStorage.getItem('wl_extra') || ''; } catch (e) { return ''; } })();
 
-function wlExtraLabel() { return `欄位：${(WLX.find(x => x[0] === wlExtra) || WLX[0])[1]}`; }
+function wlExtraLabel() { return `多顯示：${(WLX.find(x => x[0] === wlExtra) || WLX[0])[1]}`; }
 
+let wlxSeq = 0;  // 連續重畫時只留最後一次（原本會每列出現兩行、清不掉）
 async function wlPaintExtra() {
+  const my = ++wlxSeq;
   const btn = $('#wl-extra');
   if (btn) btn.textContent = wlExtraLabel();
   const items = $$('#watchlist .wl-item');
-  items.forEach(el => { const x = el.querySelector('.wl-extra'); if (x) x.remove(); });
+  items.forEach(el => el.querySelectorAll('.wl-extra').forEach(x => x.remove()));
   if (!wlExtra || !items.length) return;
   const need = { f5: ['inst'], t5: ['inst'], inst5: ['inst'], mg5: ['margin'], dt: ['dt'], big: ['tdcc'], temp: ['temp'], pct20: ['day'] }[wlExtra] || [];
   const D = {};
   try { await Promise.all(need.map(async n => { D[n] = await Mk.load(n); })); } catch (e) { return; }
   const day = D.day ? await Mk.dayMap() : null;
+  if (my !== wlxSeq) return;
   const sum5 = a => { if (!a) return null; let s = 0; for (let i = Math.max(0, a.length - 5); i < a.length; i++) s += a[i] || 0; return s; };
   for (const el of items) {
     const id = el.dataset.id;

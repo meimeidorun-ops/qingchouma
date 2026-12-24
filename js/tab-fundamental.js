@@ -4,6 +4,7 @@
 async function loadRevenue() {
   const container = $('#chart-revenue');
   const stock = currentStock, tk = tabTicket('revenue');
+  $('#table-revenue tbody').innerHTML = '';  // 換股後別留著上一檔的數字
   container.innerHTML = '<div class="loading">載入中…</div>';
   try {
     const rows = await Api.monthRevenue(stock.stock_id, 36);
@@ -29,7 +30,7 @@ async function loadRevenue() {
       </tr>`;
     }).join('');
   } catch (e) {
-    if (tabLive('revenue', tk, stock)) container.innerHTML = `<div class="error-msg">載入失敗：${e.message}</div>`;
+    if (tabLive('revenue', tk, stock)) container.innerHTML = `<div class="error-msg can-retry">載入失敗：${errText(e)}</div>`;
   }
 }
 
@@ -89,7 +90,7 @@ async function loadDividends(stock, boxSel, tabKey, tk) {
   } catch (e) {
     console.warn('loadDividends failed', e);
     if (tabLive(tabKey, tk, stock)) {
-      box.innerHTML = `<div class="section-label">歷年股利</div><div class="error-msg">載入失敗：${e.message}<br><button type="button" class="btn-small div-retry" style="margin-top:8px;min-height:36px;padding:0 14px">重試</button></div>`;
+      box.innerHTML = `<div class="section-label">歷年股利</div><div class="error-msg can-retry">載入失敗：${errText(e)}<br><button type="button" class="btn-small div-retry" style="margin-top:8px;min-height:36px;padding:0 14px">重試</button></div>`;
       const b = box.querySelector('.div-retry');
       if (b) b.onclick = () => { if (tabKey === 'div' && typeof loadDivTab === 'function') loadDivTab(); else loadDividends(stock, boxSel, tabKey, tabTicket(tabKey)); };
     }
@@ -99,6 +100,8 @@ async function loadDividends(stock, boxSel, tabKey, tk) {
 async function loadProfit() {
   const container = $('#chart-profit');
   const stock = currentStock, tk = tabTicket('profit');
+  $('#table-profit tbody').innerHTML = '';
+  loadEpsEstimate();  // 2026-12-24 修：一換股就先清空、停用 EPS 欄（原本等財報抓完才清，這段時間按儲存會把上一檔的 EPS 存到這一檔）
   // 2026-12-03：歷年股利搬到獨立的「股利」頁籤（divtab.js），這裡留一行入口
   const dp = $('#div-profit');
   if (dp) {
@@ -136,7 +139,7 @@ async function loadProfit() {
     tbody.innerHTML = dates.slice().reverse().slice(0, 12).map(d => {
       const v = byDate.get(d);
       const cum = cumEps.get(d);
-      const margin = v.Revenue ? (v.GrossProfit / v.Revenue) * 100 : null;
+      const margin = v.Revenue && v.GrossProfit != null ? (v.GrossProfit / v.Revenue) * 100 : null;  // 金融股沒有毛利
       return `<tr>
         <td>${d.slice(0, 7)}</td>
         <td>${fmtYi(v.Revenue)}</td>
@@ -149,10 +152,8 @@ async function loadProfit() {
     }).join('');
   } catch (e) {
     if (!tabLive('profit', tk, stock)) return;
-    container.innerHTML = `<div class="error-msg">載入失敗：${e.message}</div>`;
+    container.innerHTML = `<div class="error-msg can-retry">載入失敗：${errText(e)}</div>`;
   }
-
-  loadEpsEstimate();
 }
 
 let epsYearShown = 2026;  // 個股頁 EPS 欄位目前顯示的第一年（儲存時帶給後端核對）
@@ -209,8 +210,7 @@ async function loadEpsEstimate() {
       }
     }
     $('#eps-pe-row').innerHTML = chips.join('');
-    if (!isOwner()) $('#eps-status').textContent = '訪客模式：預估 EPS 是擁有者功能（到 ⚙ 設定填寫入密碼）';
-    else epsRollHint(Y);
+    if (isOwner()) epsRollHint(Y);
   } catch (e) {
     if (tabLive('eps', tk, stock)) $('#eps-status').textContent = `讀取預估EPS失敗：${e.message}`;
   }

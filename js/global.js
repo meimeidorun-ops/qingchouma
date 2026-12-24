@@ -88,7 +88,7 @@ function glbWarn() {
   if (!w) return;
   if (!GLB.fail) { w.innerHTML = ''; return; }
   const at = GLB.qAt ? new Date(GLB.qAt + 28800000).toISOString().slice(5, 16).replace('-', '/').replace('T', ' ') : '';
-  w.innerHTML = `<div class="glb-warn">⚠ 報價來源（鉅亨網）暫時沒回應${at ? `，先顯示 ${at} 的資料` : ''}；每 20 秒會自動再抓。<button class="range-btn" id="glb-warn-retry">立刻重試</button></div>`;
+  w.innerHTML = `<div class="glb-warn">⚠︎ 報價來源（鉅亨網）暫時沒回應${at ? `，先顯示 ${at} 的資料` : ''}；每 20 秒會自動再抓。<button class="range-btn" id="glb-warn-retry">立刻重試</button></div>`;
   $('#glb-warn-retry').onclick = async () => { w.innerHTML = '<div class="glb-warn">重新抓取中…</div>'; await glbFetch(); glbPaint(); glbDrawChart(true); };
 }
 
@@ -227,7 +227,7 @@ async function glbDrawK(el, note, k, mode, seq) {
   info.style.display = '';
   const ma = mode === 'W' ? [{ n: 10, color: '#f2c744', label: 'MA10週' }, { n: 26, color: '#7aa2f7', label: 'MA26週' }]
     : [{ n: 5, color: '#f2c744' }, { n: 20, color: '#7aa2f7' }, { n: 60, color: '#e0a3ff' }];
-  GLB.chart = renderKLine(el, rows, { showInst: false, intraday: mode === '5', maList: ma, infoEl: info, noVol: !vol, volUnit: vol ? vol.u : '',
+  GLB.chart = renderKLine(el, rows, { showInst: false, intraday: mode === '5', maList: ma, infoEl: info, noVol: !vol, volUnit: vol ? vol.u : '', dec: glbDec(k),
     visibleBars: mode === 'D' ? 120 : mode === 'W' ? 104 : null });
   GLB.chart._glbKey = key;
   if (range) { try { GLB.chart.timeScale().setVisibleLogicalRange(range); } catch (e) {} }
@@ -291,7 +291,7 @@ async function glbDrawChart(force) {
       pts = B.map(b => ({ time: b[0] + 28800, value: b[4] }));
       ref = shown.ref;
       sess = shown.end && B.length && B[B.length - 1][0] <= shown.end ? [shown.start, shown.end] : null;
-      if (glbHasVol(k)) vols = B.map((b, i) => ({ time: b[0] + 28800, value: b[5] || 0, color: b[4] >= (i ? B[i - 1][4] : b[1]) ? 'rgba(230,65,60,0.55)' : 'rgba(31,163,99,0.55)' }));
+      if (glbHasVol(k)) vols = B.map((b, i) => ({ time: b[0] + 28800, value: b[5] || 0, color: b[4] >= (i ? B[i - 1][4] : b[1]) ? 'rgba(255,77,94,0.55)' : 'rgba(25,211,140,0.55)' }));
     }
   } catch (e) {
     el.innerHTML = '<div class="error-msg">走勢暫時抓不到　<button class="range-btn" id="glb-retry">重試</button></div>';
@@ -310,9 +310,9 @@ async function glbDrawChart(force) {
   const base = ref ?? pts[0].value;
   const s = chart.addSeries(LightweightCharts.BaselineSeries, {
     baseValue: { type: 'price', price: base },
-    topLineColor: UP_COLOR, topFillColor1: 'rgba(230,65,60,0.30)', topFillColor2: 'rgba(230,65,60,0.05)',
-    bottomLineColor: DOWN_COLOR, bottomFillColor1: 'rgba(31,163,99,0.05)', bottomFillColor2: 'rgba(31,163,99,0.30)', lineWidth: 2,
-    priceFormat: { type: 'price', precision: dec, minMove: dec ? 0.01 : 1 },
+    topLineColor: UP_COLOR, topFillColor1: 'rgba(255,77,94,0.30)', topFillColor2: 'rgba(255,77,94,0.05)',
+    bottomLineColor: DOWN_COLOR, bottomFillColor1: 'rgba(25,211,140,0.05)', bottomFillColor2: 'rgba(25,211,140,0.30)', lineWidth: 2,
+    priceFormat: { type: 'price', precision: dec, minMove: Math.pow(10, -dec) },
   }, 0);
   // 這一盤還沒走完的時間留白，像看盤軟體一樣看得出「走到哪裡了」：
   // 另外放一條看不見的線，每分鐘一點鋪滿整個交易時段（圖表套件不認尾端的空白點），不參與價格縮放

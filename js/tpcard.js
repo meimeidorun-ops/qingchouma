@@ -54,9 +54,9 @@ function tgpHtml(id, x, A, px, pxLbl) {
   const nA = L ? L.n : x.h[0][5];
   const old = age > 60 ? `（${tgpMd(d0)}・可能過時）` : age > 30 ? `（${tgpMd(d0)}）` : '';
   let sum;
-  if (nA != null && nA < 3) sum = `分析師目標價 ${tgpN(med)}・僅 ${nA} 位${old}`;
-  else if (px && L && L.hi && px > L.hi) sum = `分析師目標價 ${tgpN(med)}・現價已高於最高估值${old}`;
-  else if (px) { const u = (med / px - 1) * 100; sum = `分析師目標價 ${tgpN(med)}・距現價 <b class="${u >= 0 ? 'up' : 'down'}">${tgpPct(u)}</b>${old}`; }
+  if (nA != null && nA < 3) sum = `分析師目標價 ${tgpN(med)}${old}・僅 ${nA} 位`;
+  else if (px && L && L.hi && px > L.hi) sum = `分析師目標價 ${tgpN(med)}${old}・現價已高於最高估值`;
+  else if (px) { const u = (med / px - 1) * 100; sum = `分析師目標價 ${tgpN(med)}${old}・比現價${u >= 0 ? '高' : '低'} ${Math.abs(u).toFixed(1)}%`; }
   else sum = `分析師目標價 ${tgpN(med)}${old}`;
   let body = '';
   if (L && L.hi && L.lo) body += tgpAxis(L.lo, L.med, L.hi, px);
@@ -98,6 +98,7 @@ async function tgpPaint(stock) {
   const pane = document.getElementById('pane-profit');
   if (!pane || !stock || /^00/.test(stock.stock_id)) return;
   const my = ++tgpSeq;
+  { const o = document.getElementById('tgp-box'); if (o && o.dataset.id !== stock.stock_id) o.remove(); }  // 換股就先拿掉上一檔的卡
   let D;
   try { D = await tgpLoad(); } catch (e) { return; }
   let px = null, pxLbl = '';
@@ -113,6 +114,7 @@ async function tgpPaint(stock) {
   const html = tgpHtml(stock.stock_id, x, D.acc, px, pxLbl);
   if (anchor) anchor.insertAdjacentHTML('afterend', html); else pane.insertAdjacentHTML('afterbegin', html);
   const el = document.getElementById('tgp-box');
+  el.dataset.id = stock.stock_id;
   try { if (localStorage.tgp_open === '1') el.open = true; } catch (e) {}
   el.addEventListener('toggle', () => { try { localStorage.tgp_open = el.open ? '1' : '0'; } catch (e) {} });
 }

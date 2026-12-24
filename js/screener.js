@@ -3,7 +3,7 @@
 // 2026-12-24：「中長線」單選，mk/ml.json（Agent midlong_screen.py，回測與名單同一套規則）。前 4 條有統計支持，其他收在「沒通過的 8 條」
 const SCR_ML = { mlV2: 'v2', mlRevHi: 'revHi', mlRevTurn: 'revTurn', mlTrend: 'trend', mlNear: 'near52', mlLowPB: 'lowPB', mlMacd: 'mmacd', mlYield: 'yield', mlGarp: 'garp', mlMom: 'mom', mlInst: 'inst', mlLowVol: 'lowVol' };
 const SCR_ML_MAIN = 4;
-const SCR_ML_NAME = { mlV2: '四項綜合前 20%', mlRevHi: '營收創兩年高', mlRevTurn: '營收由衰轉盛', mlTrend: '多頭排列＋成長', mlNear: '接近一年新高', mlLowPB: '低淨值比轉好', mlMacd: '月K MACD 向上', mlYield: '高息穩營收', mlGarp: '便宜成長股', mlMom: '長期強勢股', mlInst: '法人長期買進', mlLowVol: '低波動高息' };
+const SCR_ML_NAME = { mlV2: '營收＋估值綜合前 20%', mlRevHi: '營收創兩年高', mlRevTurn: '營收由衰轉盛', mlTrend: '多頭排列＋成長', mlNear: '接近一年新高', mlLowPB: '低淨值比轉好', mlMacd: '月K MACD 向上', mlYield: '高息穩營收', mlGarp: '便宜成長股', mlMom: '長期強勢股', mlInst: '法人長期買進', mlLowVol: '低波動高息' };
 const SCR_GROUPS = [
   ['中長線', Object.entries(SCR_ML_NAME)],
   ['籌碼', [
@@ -18,7 +18,7 @@ const SCR_GROUPS = [
   // 2026-12-24（許願池）：月K MACD 柱狀體，四顆單選；mk/mmacd.json（Agent macd_month_export.py）
   ['月K柱', [['mmUp', '柱向上'], ['mmNeg', '綠柱縮短'], ['mmTurn', '剛翻紅'], ['mmPos', '紅柱變長']]],
   ['基本面', [
-    ['score70', '評分 ≥70'], ['revHigh', '營收創新高（≥80）'], ['revTurn', '營收轉折（≥80）'], ['pe15', '本益比 <15'],
+    ['score70', '評分 ≥70'], ['revHigh', '營收創新高'], ['revTurn', '營收轉好'], ['pe15', '本益比 <15'],
     ['yld5', '殖利率 ≥5%'], ['yoy20', '月營收年增 ≥20%'], ['rev12', '月營收創一年新高'], ['pb1', '淨值比 <1'],
   ]],
   ['範圍', [['liq', '成交值 ≥1 億'], ['liq5', '成交值 ≥5 億'], ['tse', '只看上市'], ['otc', '只看上櫃']]],
@@ -29,8 +29,10 @@ Object.assign(SCR_LABEL, { mmUp: '月K MACD 柱向上', mmNeg: '月K MACD 綠柱
 const scrMlKey = () => Object.keys(SCR_ML).find(k => Scr.on.has(k)) || null;
 const scrMmKey = () => Object.keys(SCR_MM).find(k => Scr.on.has(k)) || null;
 const SCR_SORT = [['money', '成交值'], ['pct', '漲跌幅'], ['score', '評分'], ['f5', '外資5日'], ['t5', '投信5日']];
+const SCR_START = ['mlV2', 'mlRevHi', 'tbuy3', 'yld5'];
 const Scr = {
-  on: new Set((() => { try { return JSON.parse(localStorage.getItem('scr_on') || 'null') || ['liq', 'ft5', 'ma60']; } catch (e) { return ['liq', 'ft5', 'ma60']; } })()),
+  open: false,
+  on: new Set((() => { try { return JSON.parse(localStorage.getItem('scr_on') || 'null') || ['liq']; } catch (e) { return ['liq']; } })()),
   sort: localStorage.getItem('scr_sort') || 'money',
   save() { try { localStorage.setItem('scr_on', JSON.stringify([...this.on])); localStorage.setItem('scr_sort', this.sort); } catch (e) {} },
 };
@@ -41,7 +43,7 @@ function scrMlCard() {
   if (!st) return '';
   const sg = v => (v == null ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(1)}%`), H = [['60', '3 個月'], ['120', '半年'], ['240', '1 年']];
   const has = st['120'] && st['120'].net != null, s6 = has && st['120'];
-  return `<div class="ml-card"><div class="ml-h"><b>${st.name}</b><span class="${st.ok ? 'ml-ok' : 'ml-no'}">${st.ok ? '有統計支持' : `觀察：${st.why || '還沒回測'}`}</span></div>
+  return `<div class="ml-card"><div class="ml-h"><b>${SCR_ML_NAME[k]}</b><span class="${st.ok ? 'ml-ok' : 'ml-no'}">${st.ok ? '有統計支持' : `觀察：${st.why || '還沒回測'}`}</span></div>
     <div class="dim">${st.desc}</div>${!has ? '' : `
     <table><tr><th>買進後抱</th>${H.map(h => `<th>${h[1]}</th>`).join('')}</tr>
       <tr><td>平均比同期股票多賺</td>${H.map(h => `<td>${sg(st[h[0]].net)}</td>`).join('')}</tr>
@@ -54,11 +56,22 @@ function scrMlCard() {
 
 function scrPanelHtml() {
   const mlOpen = Scr.mlMore || Object.keys(SCR_ML).indexOf(scrMlKey()) >= SCR_ML_MAIN;
-  return `<div class="scr-panel">${SCR_GROUPS.map(([g, items]) => `<div class="scr-grp"><span class="scr-g">${g}</span>${items.filter((x, i) => g !== '中長線' || i < SCR_ML_MAIN || mlOpen).map(([k, l], i) =>
-    `<button class="scr-chip${Scr.on.has(k) ? ' on' : ''}${g === '中長線' && i >= SCR_ML_MAIN ? ' obs' : ''}" data-scr="${k}">${l}</button>`).join('')}${g === '中長線' && !mlOpen ? '<button class="scr-chip obs" data-scrmlmore="1">沒通過回測的 8 條 ▾</button>' : ''}</div>${g === '中長線' ? scrMlCard() : ''}`).join('')}
+  const all = SCR_GROUPS.map(([g, items]) => `<div class="scr-grp"><span class="scr-g">${g}</span>${items.filter((x, i) => g !== '中長線' || i < SCR_ML_MAIN || mlOpen).map(([k, l], i) =>
+    `<button class="scr-chip${Scr.on.has(k) ? ' on' : ''}${g === '中長線' && i >= SCR_ML_MAIN ? ' obs' : ''}" data-scr="${k}">${l}</button>`).join('')}${g === '中長線' && !mlOpen ? '<button class="scr-chip obs" data-scrmlmore="1">沒通過回測的 8 條 ▾</button>' : ''}</div>`).join('') + `
     <div class="scr-grp"><span class="scr-g">排序</span>${SCR_SORT.map(([k, l]) => `<button class="scr-chip sort${Scr.sort === k ? ' on' : ''}" data-scrsort="${k}">${l}</button>`).join('')}
-      <button class="scr-chip clear" data-scrclear="1">清除條件</button></div></div>`;
+      <button class="scr-chip clear" data-scrclear="1">清除條件</button></div>`;
+  // 2026-12-24（v144）：46 顆條件原本整片攤開，結果被推到第二頁 → 收成一行，只列已選的（點 × 拿掉）；還沒選條件時給幾個起點
+  const on = [...Scr.on].filter(k => SCR_LABEL[k]), few = on.every(k => k === 'liq' || k === 'liq5');
+  return `<div class="scr-panel"><details class="scr-d"${Scr.open ? ' open' : ''}><summary>${on.length ? `${on.length} 個條件` : '沒有條件'}<span class="scr-ed">修改</span></summary>${all}</details>
+    ${Scr.open ? '' : `<div class="scr-grp">${on.map(k => `<button class="scr-chip on" data-scr="${k}" aria-label="拿掉 ${SCR_LABEL[k]}">${SCR_LABEL[k]}<i>×</i></button>`).join('')}</div>
+      ${few ? `<div class="scr-grp"><span class="scr-g">試試看</span>${SCR_START.map(k => `<button class="scr-chip" data-scr="${k}">${SCR_LABEL[k]}</button>`).join('')}</div>` : ''}`}
+    ${scrMlCard()}</div>`;
 }
+$('#rk-list').addEventListener('toggle', e => {
+  if (!e.target.classList.contains('scr-d') || Scr.open === e.target.open) return;
+  Scr.open = e.target.open;
+  openRank();  // 收合時換成「已選條件」那一行
+}, true);
 
 async function scrRows(day, px) {
   const mmK = scrMmKey(), mlK = scrMlKey();
@@ -69,6 +82,12 @@ async function scrRows(day, px) {
   const [inst, mg, sc, tp, dtd, val, mm] = await Promise.all(['inst', 'margin', 'scores', 'temp', 'dt', 'val', mmK && 'mmacd'].map(n => n ? Mk.load(n).catch(() => null) : null));
   if (mmK && !mm) throw new Error('月K MACD 資料暫時抓不到');
   let mmN = 0;  // 只看月K條件（不管其他條件）有幾檔
+  // 條件要用的資料檔沒抓到 → 直接說抓不到（原本會顯示「符合 0 檔」，像是條件太嚴）
+  const NEED = [[inst, ['fbuy3', 'tbuy3', 'ft5', 'inst5', 'fsell3', 'tfirst']], [mg, ['mgdn5', 'mgup5']], [sc, ['score70', 'revHigh', 'revTurn', 'pe15']],
+    [tp, ['ma60', 'high60', 'rsiLow', 'notHot', 'cold']], [dtd, ['lowdt', 'sbldn5', 'sblup5']], [val, ['yld5', 'yoy20', 'rev12', 'pb1']]];
+  for (const [file, ks] of NEED) { const k = !file && ks.find(x => Scr.on.has(x)); if (k) throw new Error(`「${SCR_LABEL[k]}」的資料暫時抓不到`); }
+  // 營收創新高的股票很多檔並列第一（百分位取平均，最高常只有 7x）→ 門檻跟當天最高分取小的，才不會永遠 0 檔
+  const revHiCut = sc ? Math.min(80, Math.max(...Object.values(sc.items).map(x => x[2] || 0))) : 80;
   const DL = dtd ? dtd.days.length : 0;
   const on = Scr.on, L = inst ? inst.days.length : 0, ML = mg ? mg.days.length : 0;
   const run = (a, sgn) => { let n = 0; while (a && n < a.length && a[a.length - 1 - n] * sgn > 0) n++; return n; };
@@ -80,9 +99,11 @@ async function scrRows(day, px) {
     const p = px.get(id) || d;
     if (p.pct == null || p.close == null) continue;
     const MM = mm && mm.s[id];  // [狀態碼, 柱連續往上/往下月數, 柱÷股價%, DIF 在 0 軸上]
-    if (mmK) { if (!MM || !MM[0] || (SCR_MM[mmK] && MM[0] !== SCR_MM[mmK])) continue; mmN++; }
     const Q = ml && ml.s[id];  // [規則位元, 前350大, 近3月營收年增%, 本益比, 殖利率%, 距一年高點%(100＝在高點), 法人60日%]
-    if (mlK) { if (!Q || !Q[1] || !(Q[0] & mlBit)) continue; mlN++; }  // 只列前 350 大，跟回測的股票池一致
+    const mmOk = !mmK || (MM && MM[0] && (!SCR_MM[mmK] || MM[0] === SCR_MM[mmK])), mlOk = !mlK || (Q && Q[1] && (Q[0] & mlBit));  // 中長線只列前 350 大，跟回測的股票池一致
+    if (mmK && mmOk) mmN++;  // 兩種條件各自算有幾檔（原本先過月K再算中長線，檔數會少報）
+    if (mlK && mlOk) mlN++;
+    if (!mmOk || !mlOk) continue;
     if (need('liq') && !(p.money >= 100)) continue;
     if (need('liq5') && !(p.money >= 500)) continue;
     if (need('tse') && d.mkt !== 'TPE') continue;
@@ -131,7 +152,7 @@ async function scrRows(day, px) {
     const S = sc && sc.items[id];  // [積極, 穩健, 營收創高, 轉折, 近高點, 估值, 低波動, 本益比]
     if ((need('score70') || need('revHigh') || need('revTurn')) && !S) continue;
     if (need('score70') && !(S[0] >= 70)) continue;
-    if (need('revHigh') && !(S[2] >= 80)) continue;
+    if (need('revHigh') && !(S[2] >= revHiCut)) continue;
     if (need('revTurn') && !(S[3] >= 80)) continue;
     if (need('pe15') && !(S && S[7] != null && S[7] > 0 && S[7] < 15)) continue;
     const f5 = sum(f, 5) * p.close, t5 = sum(t, 5) * p.close;  // 張×元＝千元
@@ -142,10 +163,11 @@ async function scrRows(day, px) {
   const total = rows.length;
   const out = rows.map(r => ({ id: r.id, name: r.name, px: r.px, score: r.score, cls: r.mm && r.mm[0] === 1 ? 'down' : r.mm ? 'up' : 'flat', main: r.mm ? `月柱${['', '綠縮', '翻紅', '紅增'][r.mm[0]]} ${r.mm[1]}月` : '',
     sub: r.ml ? `近3月營收年增 ${r.ml[2] == null ? '—' : `${r.ml[2] > 0 ? '+' : ''}${r.ml[2]}%`}｜本益比 ${r.ml[3] > 0 ? r.ml[3] : '—'}｜殖利率 ${r.ml[4] == null ? '—' : `${r.ml[4]}%`}｜離一年高點 ${r.ml[5] == null ? '—' : `${r.ml[5] - 100}%`}` : `成交 ${numFmt((r.px.money || 0) / 100, 1)} 億｜外資5日 ${r.f5 >= 0 ? '+' : ''}${numFmt(r.f5 / 1e5, 1)} 億｜投信5日 ${r.t5 >= 0 ? '+' : ''}${numFmt(r.t5 / 1e5, 1)} 億${r.temp != null ? `｜溫度 ${r.temp}` : ''}` }));
-  const conds = [...on].map(k => SCR_LABEL[k]).filter(Boolean);
-  const mmNote = !mmK ? '' : `${SCR_LABEL[mmK]} ${mmN} 檔${total < mmN ? `，加上其他條件剩 ${total} 檔` : ''}${[...on].some(k => k !== mmK && k !== 'liq' && k !== 'liq5') ? ' <button class="scr-chip" data-scrmm="1">只看月K條件</button>' : ''}｜資料 ${mm.date.slice(5)} 收盤（還原權息）｜向上＝柱子連續 2 個月以上往上；本月還沒收完，月底前可能變；只描述狀態，沒有回測、不是買賣訊號<br>`;
-  const mlNote = !mlK ? '' : `${SCR_LABEL[mlK]} ${mlN} 檔${total < mlN ? `，加上其他條件剩 ${total} 檔` : ''}${[...on].some(k => k !== mlK && k !== 'liq' && k !== 'liq5') ? ' <button class="scr-chip" data-scrml="1">只看中長線條件</button>' : ''}｜資料 ${ml.date.slice(5)} 收盤<br>`;
-  const note = `${mlNote}${mmNote}選股｜符合 ${total} 檔${total > 100 ? '（顯示前 100）' : ''}｜條件：${conds.join('、') || '無（全部）'}｜法人 ${inst ? inst.days[L - 1].slice(5) : '—'}、融資 ${mg ? mg.days[ML - 1].slice(5) : '—'}`;
+  // 2026-12-24（v144）：說明原本擠成一大段 → 第一行只講符合幾檔，條件看下面的膠囊就好
+  const part = (k, n, attr) => (!k || (total === n && [...on].length === 1) ? '' : `<div class="scr-part">光看「${SCR_LABEL[k]}」有 ${n} 檔${[...on].some(x => x !== k && x !== 'liq' && x !== 'liq5') ? `<button ${attr}="1">只看這個</button>` : ''}</div>`);
+  const note = `<div class="scr-sum"><b>符合 ${total} 檔</b>${total > 100 ? '，先列前 100' : ''}</div>${part(mlK, mlN, 'data-scrml')}${part(mmK, mmN, 'data-scrmm')}` +
+    (mmK ? '<div>向上＝柱子連續 2 個月以上往上。這個月還沒收完，月底前可能變。沒有回測，不是買賣訊號。</div>' : '') +
+    `法人 ${inst ? inst.days[L - 1].slice(5) : '—'}、融資 ${mg ? mg.days[ML - 1].slice(5) : '—'}`;
   return { rows: out, note };
 }
 // 「只看月K條件」：留月K條件＋成交值門檻，其他清掉（按鈕在 #rk-summary，每次重畫）

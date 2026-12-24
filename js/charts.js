@@ -3,8 +3,8 @@
 // options, paneIndex) — Type constructors (CandlestickSeries, LineSeries,
 // HistogramSeries) live on the LightweightCharts namespace in the standalone build.
 
-const UP_COLOR = '#e6413c';   // Taiwan convention: red = up / buy
-const DOWN_COLOR = '#1fa363'; // green = down / sell
+const UP_COLOR = '#FF4D5E';   // Taiwan convention: red = up / buy
+const DOWN_COLOR = '#19D38C'; // green = down / sell
 
 // 同一個容器再畫新圖前，先把舊圖和它的 ResizeObserver 清掉。
 // （2026-10-03 前從沒清過：每次重畫都多一張圖 + 一個監聽器，K 線每分鐘自動更新後會越用越慢。）
@@ -22,8 +22,9 @@ function makeChart(container, opts = {}) {
   const chart = LightweightCharts.createChart(container, {
     layout: {
       background: { color: 'transparent' },
-      textColor: '#c9d1d9',
+      textColor: '#9AA6BC',
       fontSize: 12,
+      panes: { separatorColor: 'rgba(255,255,255,0.06)', separatorHoverColor: 'rgba(255,255,255,0.12)' },
     },
     grid: {
       vertLines: { color: 'rgba(255,255,255,0.05)' },
@@ -140,6 +141,7 @@ function renderKLine(container, priceRows, opts = {}) {
   const chart = makeChart(container, intraday ? { timeScale: { borderColor: 'rgba(255,255,255,0.1)', timeVisible: true, secondsVisible: false } } : {});
 
   const dates = priceRows.map(r => r.date);
+  const inDates = new Set(dates);
   const closes = priceRows.map(r => r.close);
   const highs = priceRows.map(r => r.max);
   const lows = priceRows.map(r => r.min);
@@ -156,6 +158,8 @@ function renderKLine(container, priceRows, opts = {}) {
     upColor: UP_COLOR, downColor: DOWN_COLOR,
     borderUpColor: UP_COLOR, borderDownColor: DOWN_COLOR,
     wickUpColor: UP_COLOR, wickDownColor: DOWN_COLOR,
+    // 匯率要 3～4 位小數（opts.dec），其他照預設 2 位
+    ...(opts.dec > 2 ? { priceFormat: { type: 'price', precision: opts.dec, minMove: Math.pow(10, -opts.dec) } } : {}),
   }, 0);
   candleSeries.setData(priceRows.map(r => ({ time: r.date, open: r.open, high: r.max, low: r.min, close: r.close })));
   // 2026-12-03：K 線型態標註（js/kpattern.js 算好傳進來；金色小箭頭＋一個字）
@@ -201,7 +205,7 @@ function renderKLine(container, priceRows, opts = {}) {
     volSeries.setData(priceRows.map(r => ({
       time: r.date,
       value: r.Trading_Volume / 1000,
-      color: r.close >= r.open ? 'rgba(230,65,60,0.5)' : 'rgba(31,163,99,0.5)',
+      color: r.close >= r.open ? 'rgba(255,77,94,0.5)' : 'rgba(25,211,140,0.5)',
     })));
     plTop(1);
     subs.push({ pane: 1, name: '成交量', val: i => `<b>${nf(priceRows[i].Trading_Volume / 1000)}</b> ${opts.volUnit || '張'}` });
@@ -212,7 +216,8 @@ function renderKLine(container, priceRows, opts = {}) {
   // ---- Pane 2 (optional): 三大法人買賣超 ----
   if (showInst && instRows.length) {
     const byDate = aggregateInstitutionalByDate(instRows, 1000);
-    const dts = Array.from(byDate.keys()).sort();
+    // 只畫有 K 棒的日子：法人資料若比 K 棒多幾天，圖表會把多的天數也算進去，最右邊幾根就被擠出畫面（大盤日K 原本就是這樣，看 3 個月會差兩個多月）
+    const dts = Array.from(byDate.keys()).filter(d => inDates.has(d)).sort();
     const barSeries = chart.addSeries(LightweightCharts.HistogramSeries, { priceFormat: { type: 'volume' } }, paneIdx);
     barSeries.setData(dts.map(d => ({ time: d, value: byDate.get(d), color: byDate.get(d) >= 0 ? UP_COLOR : DOWN_COLOR })));
     let cum = 0;
@@ -228,7 +233,7 @@ function renderKLine(container, priceRows, opts = {}) {
   }
 
   // ---- (optional) 主力買賣超：前 15 大買超分點合計 − 前 15 大賣超（張，近 20 個交易日）（2026-11-26） ----
-  const mainRows = (opts.mainRows || []).filter(r => r.date >= dates[0]);
+  const mainRows = (opts.mainRows || []).filter(r => inDates.has(r.date));
   if (opts.showMain && mainRows.length) {
     const ms = chart.addSeries(LightweightCharts.HistogramSeries, { priceFormat: { type: 'volume' } }, paneIdx);
     ms.setData(mainRows.map(r => ({ time: r.date, value: r.net, color: r.net >= 0 ? 'rgba(255,143,171,0.85)' : 'rgba(62,230,255,0.75)' })));
@@ -241,10 +246,10 @@ function renderKLine(container, priceRows, opts = {}) {
   }
 
   // ---- (optional) 融資：每日增減（柱）＋餘額（線，右軸另一個刻度）（2026-11-21） ----
-  const marginRows = (opts.marginRows || []).filter(r => r.date >= dates[0]);
+  const marginRows = (opts.marginRows || []).filter(r => inDates.has(r.date));
   if (opts.showMargin && marginRows.length) {
     const chgSeries = chart.addSeries(LightweightCharts.HistogramSeries, { priceFormat: { type: 'volume' }, priceScaleId: 'mg-chg' }, paneIdx);
-    chgSeries.setData(marginRows.filter(r => r.chg != null).map(r => ({ time: r.date, value: r.chg, color: r.chg >= 0 ? 'rgba(230,65,60,0.6)' : 'rgba(31,163,99,0.6)' })));
+    chgSeries.setData(marginRows.filter(r => r.chg != null).map(r => ({ time: r.date, value: r.chg, color: r.chg >= 0 ? 'rgba(255,77,94,0.6)' : 'rgba(25,211,140,0.6)' })));
     const balSeries = chart.addSeries(LightweightCharts.LineSeries, { color: '#e0a3ff', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, priceFormat: { type: 'volume' } }, paneIdx);
     balSeries.setData(marginRows.filter(r => r.bal != null).map(r => ({ time: r.date, value: r.bal })));
     chart.priceScale('mg-chg', paneIdx).applyOptions({ visible: false, scaleMargins: { top: 0.55, bottom: 0 } });
@@ -258,9 +263,9 @@ function renderKLine(container, priceRows, opts = {}) {
 
   // ---- Pane 3 (optional): 大戶持股比例 ----
   if (showHolding && holdingRows.length) {
-    const hr = holdingRows.filter(r => r.date >= dates[0]);
+    const hr = holdingRows.filter(r => inDates.has(r.date));
     const holdSeries = chart.addSeries(LightweightCharts.LineSeries, { color: '#7aa2f7', lineWidth: 2, lineType: 1, pointMarkersVisible: true, priceFormat: { type: 'price', precision: 2, minMove: 0.01 } }, paneIdx);
-    holdSeries.setData((hr.length ? hr : holdingRows.slice(-1)).map(r => ({ time: r.date, value: r.percent })));
+    holdSeries.setData(hr.map(r => ({ time: r.date, value: r.percent })));
     if (PL) {
       const hs = holdingRows.slice().sort((a, b) => a.date < b.date ? -1 : 1);
       plTop(paneIdx);
@@ -272,11 +277,11 @@ function renderKLine(container, priceRows, opts = {}) {
   // ---- Pane 4 (optional): KD or MACD ----
   if (indicator === 'kd') {
     const { k, d } = computeKD(highs, lows, closes);
-    const kSeries = chart.addSeries(LightweightCharts.LineSeries, { color: '#e6413c', lineWidth: 1 }, paneIdx);
+    const kSeries = chart.addSeries(LightweightCharts.LineSeries, { color: '#FF4D5E', lineWidth: 1 }, paneIdx);
     const dSeries = chart.addSeries(LightweightCharts.LineSeries, { color: '#7aa2f7', lineWidth: 1 }, paneIdx);
     kSeries.setData(seriesLine(dates, k));
     dSeries.setData(seriesLine(dates, d));
-    if (PL) { plTop(paneIdx); subs.push({ pane: paneIdx, name: 'KD', sel: true, val: i => `<span style="color:#e6413c">K ${nf(k[i], 2)}</span> <span style="color:#7aa2f7">D ${nf(d[i], 2)}</span>` }); }
+    if (PL) { plTop(paneIdx); subs.push({ pane: paneIdx, name: 'KD', sel: true, val: i => `<span style="color:#FF4D5E">K ${nf(k[i], 2)}</span> <span style="color:#7aa2f7">D ${nf(d[i], 2)}</span>` }); }
     paneIdx++;
   } else if (indicator === 'rsi') {
     const rsiS = chart.addSeries(LightweightCharts.LineSeries, { color: '#ffd166', lineWidth: 1, priceFormat: { type: 'price', precision: 1, minMove: 0.1 } }, paneIdx);
@@ -300,7 +305,7 @@ function renderKLine(container, priceRows, opts = {}) {
   setPaneHeights(chart, paneIdx - 2);
   if (opts.visibleBars) chart._window = opts.visibleBars;
   showAllBars(chart, priceRows.length);
-  if (opts.infoEl) klineInfo(chart, opts.infoEl, priceRows, { maList, instRows, showInst, volUnit: opts.noVol ? '' : (opts.volUnit || '張'), intraday, liveLast: opts.liveLast,
+  if (opts.infoEl) klineInfo(chart, opts.infoEl, priceRows, { maList, instRows, showInst, volUnit: opts.noVol ? '' : (opts.volUnit || '張'), dec: opts.dec > 2 ? opts.dec : 2, intraday, liveLast: opts.liveLast,
     marginRows: opts.showMargin ? marginRows : [], holdingRows: showHolding ? holdingRows : [], mainRows: opts.showMain ? mainRows : [], patterns, mainCost: mc, compact: PL });
   // 還原權息小標（2026-12-22）：主圖左上角，不佔高度
   if (opts.adjBadge) subs.push({ pane: 0, name: '還原價', val: opts.adjBadge });
@@ -403,7 +408,8 @@ function klineInfo(chart, el, rows, o) {
   const patBy = new Map((o.patterns || []).map(p => [String(p.time), p.desc]));
   const hold = (o.holdingRows || []).slice().sort((a, b) => a.date < b.date ? -1 : 1);
   const holdAt = d => { let v = null; for (const h of hold) { if (h.date <= d) v = h; else break; } return v; };
-  const f = (v, d = 2) => v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const D2 = o.dec || 2;
+  const f = (v, d = D2) => v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d });
   const cls = v => v > 0 ? 'up' : v < 0 ? 'down' : '';
   const when = t => {
     // 分 K 的時間戳在畫圖前已經 +8 小時（圖表套件只顯示 UTC），這裡不要再加（2026-11-26 修：原本 13:30 顯示成 21:30）
@@ -424,7 +430,7 @@ function klineInfo(chart, el, rows, o) {
       `<span>低 <b class="${cls(prev ? r.min - prev : 0)}">${f(r.min)}</b></span>` +
       `<span>${isLive ? '現價' : '收'} <b class="${c}">${f(r.close)}</b></span>` +
       (o.compact ? '<span class="kli-br"></span>' : '') +
-      (chg != null ? `<span class="${c}">${o.compact ? (chg > 0 ? '▲' : chg < 0 ? '▼' : '') + f(Math.abs(chg)) : (chg > 0 ? '+' : '') + f(chg)}（${pct > 0 ? '+' : ''}${f(pct)}%）</span>` : '') +
+      (chg != null ? `<span class="${c}">${o.compact ? (chg > 0 ? '▲' : chg < 0 ? '▼' : '') + f(Math.abs(chg)) : (chg > 0 ? '+' : '') + f(chg)}（${pct > 0 ? '+' : ''}${f(pct, 2)}%）</span>` : '') +
       // 2026-12-17：compact（個股 K 線，仿籌碼K線）＝量、法人、主力、融資、大戶改放副圖標籤；均線換到第二行
       (o.compact || o.volUnit === '' ? '' : `<span>量 ${f(r.Trading_Volume / 1000, o.volUnit === '億' ? 0 : 0)} ${o.volUnit}</span>`) +
       o.maList.map(m => m.v[i] != null ? `<span style="color:${m.color}">${m.label || 'MA' + m.n} ${f(m.v[i])}</span>` : '').join('') +
@@ -477,7 +483,7 @@ function renderInstitutional(container, rows, div = 1) {
   })));
 
   let cum = 0;
-  const cumSeries = chart.addSeries(LightweightCharts.LineSeries, { color: '#f2c744', lineWidth: 2, priceScaleId: 'inst-cum' }, 0);
+  const cumSeries = chart.addSeries(LightweightCharts.LineSeries, { color: '#f2c744', lineWidth: 2, priceScaleId: 'inst-cum', priceFormat: { type: 'volume' } }, 0);
   chart.priceScale('inst-cum', 0).applyOptions({ scaleMargins: { top: 0.1, bottom: 0.1 } });
   cumSeries.setData(dates.map(d => {
     cum += byDate.get(d);
@@ -496,8 +502,8 @@ function renderRealtime(container, prevClose) {
   const chart = makeChart(container, { timeScale: { borderColor: 'rgba(255,255,255,0.1)', timeVisible: true, secondsVisible: false } });
   const line = chart.addSeries(LightweightCharts.BaselineSeries, {
     baseValue: { type: 'price', price: prevClose },
-    topLineColor: UP_COLOR, topFillColor1: 'rgba(230,65,60,0.28)', topFillColor2: 'rgba(230,65,60,0.02)',
-    bottomLineColor: DOWN_COLOR, bottomFillColor1: 'rgba(31,163,99,0.02)', bottomFillColor2: 'rgba(31,163,99,0.28)',
+    topLineColor: UP_COLOR, topFillColor1: 'rgba(255,77,94,0.28)', topFillColor2: 'rgba(255,77,94,0.02)',
+    bottomLineColor: DOWN_COLOR, bottomFillColor1: 'rgba(25,211,140,0.02)', bottomFillColor2: 'rgba(25,211,140,0.28)',
     lineWidth: 2, priceLineVisible: false, lastValueVisible: true,
     priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
     autoscaleInfoProvider: (original) => {
@@ -528,7 +534,7 @@ function setRealtimeData(handle, intra) {
     const b = byT.get(t);
     if (b) {
       lineData.push({ time: t, value: b.close });
-      volData.push({ time: t, value: b.vol / 1000, color: b.close >= b.open ? 'rgba(230,65,60,0.6)' : 'rgba(31,163,99,0.6)' });
+      volData.push({ time: t, value: b.vol / 1000, color: b.close >= b.open ? 'rgba(255,77,94,0.6)' : 'rgba(25,211,140,0.6)' });
     } else {
       lineData.push({ time: t });
       volData.push({ time: t });
@@ -549,8 +555,8 @@ function renderHolders(container, big, retail, price, precision = 2) {
 
   const pxSeries = chart.addSeries(LightweightCharts.LineSeries, { ...opts, color: '#c9d1d9', lineWidth: 1, priceScaleId: 'px', lastValueVisible: false, priceFormat: { type: 'price', precision: 2, minMove: 0.01 } }, 0);
   chart.priceScale('px', 0).applyOptions({ visible: false, scaleMargins: { top: 0.1, bottom: 0.1 } });
-  const retailSeries = chart.addSeries(LightweightCharts.LineSeries, { ...opts, color: '#1fa363', priceScaleId: 'left' }, 0);
-  const bigSeries = chart.addSeries(LightweightCharts.LineSeries, { ...opts, color: '#e6413c', priceScaleId: 'right' }, 0);
+  const retailSeries = chart.addSeries(LightweightCharts.LineSeries, { ...opts, color: '#19D38C', priceScaleId: 'left' }, 0);
+  const bigSeries = chart.addSeries(LightweightCharts.LineSeries, { ...opts, color: '#FF4D5E', priceScaleId: 'right' }, 0);
   pxSeries.setData(price);
   retailSeries.setData(retail);
   bigSeries.setData(big);
@@ -569,7 +575,8 @@ function renderMargin(container, margin, short, price) {
   chart.priceScale('px', 0).applyOptions({ visible: false, scaleMargins: { top: 0.1, bottom: 0.1 } });
   const shortSeries = chart.addSeries(LightweightCharts.LineSeries, { ...opts, color: DOWN_COLOR, priceScaleId: 'left' }, 0);
   const marginSeries = chart.addSeries(LightweightCharts.LineSeries, { ...opts, color: UP_COLOR, priceScaleId: 'right' }, 0);
-  px.setData(price);
+  const mgT = new Set(margin.map(r => r.time));
+  px.setData(price.filter(r => mgT.has(r.time)));  // 融資還沒公布的那天不畫，不然最右邊會被切掉
   shortSeries.setData(short);
   marginSeries.setData(margin);
   showAllBars(chart, margin.length);

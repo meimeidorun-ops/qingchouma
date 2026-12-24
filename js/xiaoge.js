@@ -18,7 +18,7 @@ function xgStatLine(st, key, name) {
   const s = st && st.sigs && st.sigs[key];
   if (!s || !s['20'] || !s['20'].n) return `<div class="xg-st obs">${name}：還沒有回測資料</div>`;
   const a = s['20'], b = s['5'] || {};
-  return `<div class="xg-st ${s.ok ? 'ok' : 'obs'}">${s.ok ? '✔ 有統計支持' : '觀察（未通過回測）'}｜${name} ${st.from ? st.from.slice(0, 4) : ''}～ 共 ${a.n.toLocaleString()} 次：買進後 20 日比同流動性股票平均 ${pctFmt(a.ex, 2)}、扣成本 ${pctFmt(a.net, 2)}、勝率 ${a.win}%（t ${a.t}）；5 日 ${pctFmt(b.ex, 2)}。${mkEsc(s.why || '')}</div>`;
+  return `<div class="xg-st ${s.ok ? 'ok' : 'obs'}">${s.ok ? '有統計支持' : '觀察（未通過回測）'}｜${name} ${st.from ? st.from.slice(0, 4) : ''}～ 共 ${a.n.toLocaleString()} 次：買進後 20 日比同流動性股票平均 ${pctFmt(a.ex, 2)}、扣成本 ${pctFmt(a.net, 2)}、勝率 ${a.win}%（t ${a.t}）；5 日 ${pctFmt(b.ex, 2)}。${mkEsc(s.why || '')}</div>`;
 }
 
 function xgRow(r, kind, inWl) {
@@ -51,7 +51,7 @@ async function openXiaoge(keepScroll) {
   if (!keepScroll) box.innerHTML = '<div class="loading">載入中…</div>';
   let x, day;
   try { [x, day] = await Promise.all([Mk.load('xg'), Mk.load('day').catch(() => null)]); }
-  catch (e) { box.innerHTML = `<div class="error-msg">還沒有篩選結果（每個交易日 17:30 後產生）：${mkEsc(e.message)}</div>`; return; }
+  catch (e) { box.innerHTML = `<div class="error-msg can-retry">篩選結果暫時讀不到（${errText(e)}）。每個交易日 17:30 後更新</div>`; return; }
   Xg.data = x;
   try { localStorage.setItem('xg_seen', x.date); } catch (e) {}
   const wl = new Set(getWatchlist().map(s => s.stock_id));
@@ -66,7 +66,7 @@ async function openXiaoge(keepScroll) {
       `<div class="xg-pre">用即時價照同一套規則試算${P.closed ? '' : '；量是盤中累積，「等出量」收盤前可能變成地板股'}。正式名單 17:30 後產生、會取代這份。回測未證實有效，只供觀察。<span class="dim">（正式名單 ${offc.date}）</span></div></div>`;
     x = { ...offc, floor: P.floor, wait: P.wait, lz: P.lz, bbu: P.bbu, bbd: P.bbd, punish: P.punish };
   } else {
-    html = `<div class="xg-head"><div>${x.date}　<span class="dim">更新 ${(x.updated || '').slice(5)}</span></div>${warn ? `<div class="xg-warn">⚠ ${mkEsc(warn)}</div>` : ''}<div class="xg-live dim" id="xg-live"></div></div>`;
+    html = `<div class="xg-head"><div>${x.date}　<span class="dim">更新 ${(x.updated || '').slice(5)}</span></div>${warn ? `<div class="xg-warn">⚠︎ ${mkEsc(warn)}</div>` : ''}<div class="xg-live dim" id="xg-live"></div></div>`;
   }
   html += xgMkt(offc);
   html += `<div class="xg-tabs">${XG_TABS.map(([k, n]) => {
@@ -222,7 +222,7 @@ async function paintXgBar() {
   try { seen = localStorage.getItem('xg_seen') || ''; } catch (e) {}
   const c = xgCounts(v);
   const isNew = v === x && seen !== x.date;
-  box.innerHTML = `<span class="dim">🧭 小哥 ${tag}</span>${isNew ? '<span class="xg-new">新</span>' : ''} 地板 <b>${c.floor}</b>・等出量 <b>${c.wait}</b>・浪子 <b>${c.lz}</b>・開布林 <b>${c.bb}</b>・處置到位 <b>${c.pz}</b>`;
+  box.innerHTML = `<span class="dim">小哥 ${tag}</span>${isNew ? '<span class="xg-new">新</span>' : ''} 地板 <b>${c.floor}</b>・等出量 <b>${c.wait}</b>・浪子 <b>${c.lz}</b>・開布林 <b>${c.bb}</b>・處置到位 <b>${c.pz}</b>`;
   box.hidden = false;
 }
 $('#xg-bar') && $('#xg-bar').addEventListener('click', e => { e.stopPropagation(); openXiaoge(); });

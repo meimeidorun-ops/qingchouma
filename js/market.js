@@ -17,12 +17,12 @@ const Mk = {
         // 已有一份：先只問標頭（HEAD 不經過 SW、沒有內容），沒變就完全不用下載
         if (c && c.tag) {
           try {
-            const h = await fetch(`mk/${name}.json`, { method: 'HEAD', cache: 'no-cache' });
+            const h = await fetchT(`mk/${name}.json`, { method: 'HEAD', cache: 'no-cache' }, 8000);
             const ht = h.ok ? (h.headers.get('etag') || h.headers.get('last-modified') || '') : '';
             if (ht && ht === c.tag) { c.at = Date.now(); return c.data; }
           } catch (e) {}
         }
-        const res = await fetch(`mk/${name}.json`, { cache: 'no-cache' });
+        const res = await fetchT(`mk/${name}.json`, { cache: 'no-cache' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const tag = res.headers.get('etag') || res.headers.get('last-modified') || '';
         if (c && tag && c.tag === tag) {
@@ -116,11 +116,12 @@ const mkEsc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&
 // （月營收＝官方＋FinMind 歷史、季財報＝公開資訊觀測站綜合損益表彙總，單季、元）。檔裡沒有的（ETF、新上市）才退回 FinMind。
 const MkF = {};
 async function mkShard(id) {
+  if (/^00/.test(id)) return null;  // ETF 沒有這份檔，不用白問一次
   const k = String(id).slice(0, 2);
   if (!MkF[k] || Date.now() - MkF[k].at > 6 * 3600e3) {
     // 2026-12-05：抓失敗不快取 6 小時（之前網路斷一下，股利／營收備援整段時間都是空的）
     const ent = { at: Date.now() };
-    ent.p = fetch(`mk/f/${k}.json?t=${Math.floor(Date.now() / 36e5)}`).then(r => { if (!r.ok) ent.at = 0; return r.ok ? r.json() : {}; }).catch(() => { ent.at = 0; return {}; });
+    ent.p = fetchT(`mk/f/${k}.json?t=${Math.floor(Date.now() / 36e5)}`).then(r => { if (!r.ok) ent.at = 0; return r.ok ? r.json() : {}; }).catch(() => { ent.at = 0; return {}; });
     MkF[k] = ent;
   }
   return (await MkF[k].p)[id] || null;
@@ -186,7 +187,7 @@ async function mkFillScores(list) {
   let n = 0;
   for (const s of list) {
     const cur = scoreMap.get(s.stock_id);
-    if (cur && cur.score != null) continue;
+    if (cur && cur.score != null && !cur.mk) continue;  // mk＝全市場檔補的：切換積極／穩健時要重算
     const a = d.items[s.stock_id];
     const sc = a ? (safe ? a[1] : a[0]) : null;
     if (sc == null) continue;
@@ -201,15 +202,14 @@ async function mkOpenScore(id, name) {
   const d = await Mk.load('scores');
   const it = d.items[id];
   if (!it) return;
-  const bar = v => v == null ? '<span class="dim">沒有資料</span>' : `<span style="display:inline-block;width:90px;height:6px;border-radius:3px;background:var(--border);vertical-align:middle;margin-right:8px"><span style="display:block;height:6px;border-radius:3px;width:${v}%;background:${v >= 70 ? '#e6413c' : v >= 50 ? '#f2c744' : '#8b949e'}"></span></span>${v}`;
-  $('#modal-card').innerHTML = `<h3 style="margin:0 0 4px">${mkEsc(name || id)} <span class="dim" style="font-size:13px">${id}</span></h3>
+  const bar = v => v == null ? '<span class="dim">沒有資料</span>' : `<span style="display:inline-block;width:90px;height:6px;border-radius:3px;background:var(--border);vertical-align:middle;margin-right:8px"><span style="display:block;height:6px;border-radius:3px;width:${v}%;background:${v >= 70 ? 'var(--up)' : v >= 50 ? '#f2c744' : '#8b949e'}"></span></span>${v}`;
+  showModal(`<div class="modal-title">${mkEsc(name || id)} <span class="dim" style="font-size:13px">${id}</span></div>
     <div style="margin:6px 0 12px">積極版 <b class="sc-badge has ${scoreClass(it[0])}">${it[0] ?? '—'}</b>　穩健版 <b class="sc-badge has ${scoreClass(it[1])}">${it[1] ?? '—'}</b></div>
     ${MK_PARTS.map(([lbl, i]) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:14px"><span>${lbl}</span><span>${bar(it[i])}</span></div>`).join('')}
     <div style="padding:6px 0;font-size:14px;display:flex;justify-content:space-between"><span>近四季本益比</span><span>${it[7] == null ? '—（虧損或無資料）' : it[7] + ' 倍'}</span></div>
     ${mkScoreHistSlot()}
     <p class="hint" style="margin-top:10px">每一項＝在全市場成交金額前 ${d.popN} 大普通股裡的百分位（0～100，越高越好）。積極版＝前四項平均；穩健版再加低波動。更新 ${d.asOf.slice(5)}。規則計算，非投資建議。</p>
-    <button class="save" id="mk-sc-close" style="width:100%;margin-top:6px">關閉</button>`;
-  $('#modal').classList.add('active');
+    <button class="modal-btn" id="mk-sc-close" style="text-align:center;margin-top:12px">關閉</button>`);
   $('#mk-sc-close').onclick = closeModal;
   const safe = localStorage.getItem('score_mode') === 'safe';
   mkFillScoreHist(safe ? it[1] : it[0], safe);
@@ -229,7 +229,7 @@ async function mkFillScoreHist(score, safe) {
     const sg = v => `${v > 0 ? '+' : ''}${v}%`;
     const cls = v => v > 0 ? 'up' : v < 0 ? 'down' : '';
     const rowsAll = m.buckets.filter(x => x['3']).map(x => `<tr${x === b ? ' class="on"' : ''}><td>${x.lo}～${x.hi}</td><td class="${cls(x['3'].avg)}">${sg(x['3'].avg)}</td><td>${x['3'].up}%</td><td>${x['3'].beat}%</td><td>${x['3'].crash}%</td></tr>`).join('');
-    box.innerHTML = `<div class="sc-hist-title">📈 歷史上 ${b.lo}～${b.hi} 分的股票（${safe ? '穩健' : '積極'}版）</div>
+    box.innerHTML = `<div class="sc-hist-title">歷史上 ${b.lo}～${b.hi} 分的股票（${safe ? '穩健' : '積極'}版）</div>
       <div class="sc-hist-grid">
         <div><span class="dim">3 個月後平均</span><b class="${cls(s3.avg)}">${sg(s3.avg)}</b><span class="dim">中位數 ${sg(s3.med)}</span></div>
         <div><span class="dim">3 個月後上漲機率</span><b>${s3.up}%</b><span class="dim">1 個月 ${s1.up ?? '—'}%</span></div>
@@ -262,7 +262,7 @@ async function paintIndexBar() {
 // ---------------------------------------------------------------- 📊 全市場排行
 const Rank = { cat: localStorage.getItem('rk_cat') || 'up', dir: localStorage.getItem('rk_dir') || 'buy', n: Number(localStorage.getItem('rk_n') || 1),
   noEtf: localStorage.getItem('rk_noetf') === '1', liq: localStorage.getItem('rk_liq') !== '0', safe: false, seq: 0 };
-const RK_CATS = [['screen', '🔎選股'], ['heat', '▦熱力圖'], ['up', '漲幅'], ['down', '跌幅'], ['money', '成交值'], ['f', '外資'], ['t', '投信'], ['d', '自營'], ['ft', '土洋同步'], ['fta', '三大同步'], ['margin', '融資'], ['dt', '當沖'], ['sbl', '借券'], ['big', '大戶'], ['val', '估值'], ['rev', '營收'], ['ann', '公告'], ['sector', '類股'], ['etf', 'ETF'], ['score', '評分']];
+const RK_CATS = [['screen', '選股'], ['heat', '熱力圖'], ['up', '漲幅'], ['down', '跌幅'], ['money', '成交值'], ['f', '外資'], ['t', '投信'], ['d', '自營'], ['ft', '土洋同步'], ['fta', '三大同步'], ['margin', '融資'], ['dt', '當沖'], ['sbl', '借券'], ['big', '大戶'], ['val', '估值'], ['rev', '營收'], ['ann', '公告'], ['sector', '類股'], ['etf', 'ETF'], ['score', '評分']];
 const RK_SEC = [['chg', '漲跌幅'], ['chg5', '5日漲跌'], ['money', '成交值'], ['f', '外資買超'], ['t', '投信買超']];
 const RK_ETF = [['prem', '溢價'], ['disc', '折價'], ['in', '資金流入'], ['out', '資金流出'], ['size', '規模'], ['in5', '5日流入'], ['out5', '5日流出']];
 const rkIsPrice = () => ['up', 'down', 'money'].includes(Rank.cat);
@@ -272,8 +272,18 @@ const rkIsInst = () => ['f', 't', 'd', 'ft', 'fta'].includes(Rank.cat);
 const RK_GROUP = { f: [0], t: [1], d: [2], ft: [0, 1], fta: [0, 1, 2] };
 const rkIsEtf = id => id.startsWith('00');
 
+// 2026-12-24（v144）：20 顆分類按鈕排成 4 排 → 五組分段控制＋該組的一排分類；切組時回到那組上次看的分類
+const RK_GRP = [['選股', ['screen']], ['熱力圖', ['heat']], ['行情', ['up', 'down', 'money', 'sector', 'etf']],
+  ['籌碼', ['f', 't', 'd', 'ft', 'fta', 'margin', 'dt', 'sbl', 'big']], ['基本面', ['val', 'rev', 'score', 'ann']]];
+function rkCatHtml() {
+  const g = RK_GRP.find(x => x[1].includes(Rank.cat)) || RK_GRP[2], nm = Object.fromEntries(RK_CATS);
+  Rank.lastIn = Object.assign(Rank.lastIn || {}, { [g[0]]: Rank.cat });
+  return `<div class="seg">${RK_GRP.map(x => `<button class="${x === g ? 'on' : ''}" data-cat="${Rank.lastIn[x[0]] || x[1][0]}">${x[0]}</button>`).join('')}</div>` +
+    (g[1].length > 1 ? `<div class="rk-chips">${g[1].map(k => `<button class="${k === Rank.cat ? 'on' : ''}" data-cat="${k}">${nm[k]}</button>`).join('')}</div>` : '');
+}
 function paintRankBars() {
-  $('#rk-cat').innerHTML = RK_CATS.map(([k, l]) => `<button class="range-btn${Rank.cat === k ? ' active' : ''}" data-cat="${k}">${l}</button>`).join('');
+  $('#rk-cat').innerHTML = rkCatHtml();
+  scrollTabIntoView($('#rk-cat .rk-chips .on'));
   const btn = (attr, v, lbl, on) => `<button class="range-btn${on ? ' active' : ''}" data-${attr}="${v}">${lbl}</button>`;
   let sub = '';
   if (rkIsInst()) {
@@ -315,6 +325,7 @@ function paintRankBars() {
   }
   if (!['heat', 'score', 'etf', 'sector', 'screen', 'dt', 'sbl', 'big', 'ann', 'val', 'rev'].includes(Rank.cat)) sub += '<span style="width:8px"></span>' + btn('toggle', 'noetf', '排除 ETF', Rank.noEtf) + (rkIsPrice() && Rank.cat !== 'money' ? btn('toggle', 'liq', '成交值≥1億', Rank.liq) : '');
   $('#rk-sub').innerHTML = sub;
+  $('#rk-sub').hidden = !sub;
 }
 
 async function openRank() {
@@ -606,10 +617,10 @@ async function openRank() {
     sum.innerHTML = `${note}｜★ 在自選清單`;
     Rank.rows = rows = rows.slice(0, 100);
     const panel = Rank.cat === 'screen' && typeof scrPanelHtml === 'function' ? scrPanelHtml() : '';
-    if (!rows.length) { box.innerHTML = panel + `<div class="empty-hint">沒有符合的股票${panel ? '<br>試著少勾幾個條件' : ''}</div>`; return; }
+    if (!rows.length) { box.innerHTML = panel + `<div class="empty-hint">沒有符合的股票${panel ? '<br>條件太多了，拿掉一兩個試試' : ''}</div>`; return; }
     box.innerHTML = panel + rows.map((r, i) => {
       const p = r.px || {};
-      return `<div class="rk-row" data-i="${i}">
+      return `<div class="rk-row" role="button" tabindex="0" data-i="${i}">
         <span class="rk-no">${i + 1}</span>
         <div class="rk-name"><b>${mkEsc(r.name || r.id)}</b>${r.score != null ? ` <span class="sc-badge has ${scoreClass(r.score)}" data-score="1">${r.score}</span>` : ''}<br><span class="dim">${r.sector ? '' : `${r.id}${watched.has(r.id) ? ' ★' : ''}　`}${r.sub}</span></div>
         <div class="rk-val">${r.sector ? `<b class="${signClass(p.pct)}">${pctFmt(p.pct)}</b>` : `<b class="${signClass(p.pct)}">${p.close != null ? numFmt(p.close, 2) : '—'}</b> <span class="${signClass(p.pct)}">${p.pct != null ? pctFmt(p.pct) : ''}</span>`}${r.main ? `<br><b class="${r.cls}">${r.main}</b>` : ''}</div>
@@ -635,12 +646,17 @@ async function openRank() {
       openStock(navStocks[Number(el.dataset.i)], mm ? { keepTab: 'kline', klTmp: true } : {});
     }));
   } catch (e) {
-    if (seq === Rank.seq) box.innerHTML = `<div class="error-msg">載入失敗：${e.message}（全市場資料每個交易日 17:30 後更新；網路不穩請稍後再試）</div>`;
+    if (seq === Rank.seq) sum.textContent = '';  // 上一個分類的說明不要留著
+    if (seq === Rank.seq) box.innerHTML = `<div class="error-msg can-retry">載入失敗：${errText(e)}</div>`;
   }
 }
 
-$('#btn-rank').addEventListener('click', () => { Rank.scroll = 0; $('#rk-list').innerHTML = ''; openRank(); });
-$('#btn-rk-back').addEventListener('click', () => { Rank.fromRank = false; goHome(); });
+$('#btn-rank').addEventListener('click', () => { Rank.scroll = 0; Rank.secCode = null; $('#rk-list').innerHTML = ''; openRank(); });
+$('#btn-rk-back').addEventListener('click', () => {
+  Rank.fromRank = false;
+  if (Rank.cat === 'sector' && Rank.secCode) { Rank.secCode = null; $('#rk-list').innerHTML = ''; openRank(); return; }
+  goHome();
+});
 $('#rk-cat').addEventListener('click', e => {
   const c = e.target.dataset.cat;
   if (!c) return;

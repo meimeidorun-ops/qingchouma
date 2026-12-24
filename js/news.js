@@ -28,6 +28,6 @@ async function loadNews() {
         <div class="news-time">${ago(n.t)}・鉅亨網</div>
       </a>`).join('') + '<div class="branch-note">新聞來自鉅亨網，點標題開原文。新聞內容不代表本 App 觀點，也不是投資建議。</div>';
   } catch (e) {
-    if (tabLive('news', tk, stock)) box.innerHTML = `<div class="error-msg">新聞載入失敗：${e.message}</div>`;
+    if (tabLive('news', tk, stock)) box.innerHTML = `<div class="error-msg can-retry">新聞載入失敗：${errText(e)}</div>`;
   }
 }

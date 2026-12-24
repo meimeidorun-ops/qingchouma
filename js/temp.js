@@ -56,6 +56,13 @@ const PART_INFO = {
   hl: ['新高新低', v => `創 60 日新高比新低${v >= 0 ? '多' : '少'} ${Math.abs(v)}%（占全部股票）`],
   vol: ['波動', v => `20 日年化波動 ${v}%（越高越恐慌，所以反過來算）`],
 };
+// 2026-12-24（v144）：溫度、估值合計 2,500px，原本擋在指數前面 → 收合成一行放在 K 線下面，點了展開，狀態各自記住
+function ixFold(box, key, sum, html) {
+  let open = false;
+  try { open = localStorage.getItem('ix_fold_' + key) === '1'; } catch (e) {}
+  box.innerHTML = `<details class="ix-fold"${open ? ' open' : ''}><summary>${sum}</summary>${html}</details>`;
+  box.firstChild.addEventListener('toggle', e => { try { localStorage.setItem('ix_fold_' + key, e.target.open ? '1' : '0'); } catch (err) {} });
+}
 async function paintIndexTemp() {
   const box = $('#ix-temp');
   if (!box) return;
@@ -67,7 +74,7 @@ async function paintIndexTemp() {
       return `<div class="tp-row"><span class="tp-lbl">${lbl}</span><span class="tp-bar"><span style="width:${p.p ?? 0}%;background:${tempColor(p.p)}"></span></span><span class="tp-val">${p.p ?? '—'}</span></div>
         <div class="tp-note">${p.v == null ? '—' : fmt(p.v)}</div>`;
     }).join('');
-    box.innerHTML = `<div class="section-label">🌡 盤勢溫度（加權指數，${m.date.slice(5)} 收盤）</div>
+    ixFold(box, 'temp', `盤勢溫度 <b style="color:${tempColor(m.temp)}">${m.temp}</b> ${m.label}<span class="dim">${m.date.slice(5).replace('-', '/')} 收盤</span>`, `
       <div class="t-head"><b style="color:${tempColor(m.temp)}">${m.temp}</b><span style="color:${tempColor(m.temp)}">${m.label}</span></div>
       <div style="padding:0 16px">${tempGauge(m.temp)}</div>
       <div class="t-parts">${parts}</div>
@@ -76,7 +83,7 @@ async function paintIndexTemp() {
       <div class="t-stats">${tempStatsHtml(m.stats, m.temp, 'mkt')}</div>
       <p class="hint" style="padding:4px 16px 12px">溫度＝上面 5 項各自跟 ${m.from.slice(0, 4)} 年以來的歷史比（百分位）再平均，0 最冷、100 最熱。每一項只跟「當天以前」的歷史比，不偷看未來。
         表格是 ${m.from.slice(0, 7)} 起 ${m.days} 個交易日，大盤在各溫度區間之後 1 個月（20 日）、3 個月（60 日）的實際漲跌；「段數」是連續落在該區間算一段，段數少的樣本參考價值較低。
-        溫度只描述現在的位置和歷史機率，不是買賣訊號；同樣溫度之後的走勢差異很大。</p>`;
+        溫度只描述現在的位置和歷史機率，不是買賣訊號；同樣溫度之後的走勢差異很大。</p>`);
     const el = $('#ix-temp-chart');
     const chart = makeChart(el, { leftPriceScale: { visible: true, borderColor: 'rgba(255,255,255,0.1)' } });
     const ts = chart.addSeries(LightweightCharts.LineSeries, { color: '#f59e0b', lineWidth: 2, priceScaleId: 'left', priceLineVisible: false }, 0);
@@ -102,7 +109,7 @@ async function paintIndexVal() {
     const card = (lbl, val, pv, sub) => `<div class="cs-pill"><span class="dim">${lbl}</span><b style="color:${col(pv)}">${val}</b><span class="dim">第 ${pv ?? '—'} 百分位・${lvl(pv)}${sub ? '｜' + sub : ''}</span></div>`;
     const tbl = (rows, title) => `<div class="dim" style="padding:6px 4px 2px">${title}</div><div class="t-wrap"><table class="data-table compact t-tbl"><thead><tr><th>位置</th><th>1年後<br>平均</th><th>1年後<br>上漲</th><th>最差<br>10%</th><th>段數</th></tr></thead><tbody>
       ${rows.map(b => `<tr><td>${b.label}</td><td class="${tCls(b.avg)}">${tSg(b.avg)}</td><td>${b.up ?? '—'}%</td><td class="down">${tSg(b.p10)}</td><td>${b.episodes}</td></tr>`).join('')}</tbody></table></div>`;
-    box.innerHTML = `<div class="section-label">📐 大盤估值位置（上市，${d.date.slice(5)}）</div>
+    ixFold(box, 'val', `大盤估值 <b style="color:${col(p.pe)}">${lvl(p.pe)}</b> 本益比 ${n.pe} 倍<span class="dim">第 ${p.pe ?? '—'} 百分位</span>`, `
       <div class="cs-pills" style="grid-template-columns:repeat(2,1fr)">
         ${card('近似席勒本益比', n.cape ?? '—', p.cape, `${d.capeYears} 年平均獲利`)}
         ${card('大盤本益比', n.pe, p.pe, '')}
@@ -113,7 +120,7 @@ async function paintIndexVal() {
       <div class="legend-row"><span><span class="dot" style="background:#f59e0b"></span>近似席勒本益比</span><span><span class="dot" style="background:#e0a3ff"></span>本益比（左軸）</span><span><span class="dot" style="background:#8b949e"></span>加權指數（右軸）</span></div>
       <div class="t-stats">${tbl(d.stats.cape, '歷史上席勒本益比在各位置之後 1 年，加權指數的實際漲跌')}${tbl(d.stats.pe, '本益比在各位置之後 1 年')}</div>
       <p class="hint" style="padding:4px 16px 14px"><b>怎麼看</b>：百分位＝現在的數字在 ${d.from.slice(0, 4)} 年以來所有交易日裡排在哪裡（100＝最貴）。席勒本益比用「過去多年平均獲利」，比一般本益比不受單年景氣影響，適合看長期貴不貴，<b>不適合抓短線買賣點</b>，偏貴可以維持好幾年。<br>
-        <b>限制</b>：台股沒有官方席勒本益比，這裡是用證交所每天公布的個股本益比、以市值加權自己估的（虧損公司不算、股數用最新集保資料、沒有通膨調整），平均期間只有 ${d.capeYears} 年（標準是 10 年）。資料只從 ${d.from.slice(0, 4)} 年開始、這段期間台股大多在多頭，所以表格裡「貴了之後反而漲更多」的結果樣本很少（看「段數」），<b>不能當成規律</b>。</p>`;
+        <b>限制</b>：台股沒有官方席勒本益比，這裡是用證交所每天公布的個股本益比、以市值加權自己估的（虧損公司不算、股數用最新集保資料、沒有通膨調整），平均期間只有 ${d.capeYears} 年（標準是 10 年）。資料只從 ${d.from.slice(0, 4)} 年開始、這段期間台股大多在多頭，所以表格裡「貴了之後反而漲更多」的結果樣本很少（看「段數」），<b>不能當成規律</b>。</p>`);
     const el = $('#ix-val-chart');
     const chart = makeChart(el, { leftPriceScale: { visible: true, borderColor: 'rgba(255,255,255,0.1)' } });
     const capeS = chart.addSeries(LightweightCharts.LineSeries, { color: '#f59e0b', lineWidth: 2, priceScaleId: 'left', priceLineVisible: false }, 0);
@@ -164,7 +171,7 @@ function openStockTemp(stock, s, d) {
 // ---------------------------------------------------------------- 掛勾
 $('#temp-bar').addEventListener('click', () => {
   openIndex('tse');
-  setTimeout(() => { const el = $('#ix-temp'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 300);
+  setTimeout(() => { const el = $('#ix-temp'), d = el && el.querySelector('details'); if (d) d.open = true; if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 300);
 });
 paintTempBar();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) paintTempBar(); });

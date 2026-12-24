@@ -7,6 +7,7 @@ const INST_NAMES = { f: ['Foreign_Investor', 'Foreign_Dealer_Self'], t: ['Invest
 async function loadInstitutional() {
   const container = $('#chart-inst');
   const stock = currentStock, tk = tabTicket('inst');
+  $('#table-inst tbody').innerHTML = '';  // 換股後別留著上一檔的數字
   container.innerHTML = '<div class="loading">載入中…</div>';
   try {
     const rows = await Api.institutional(stock.stock_id, instRange);
@@ -43,7 +44,7 @@ async function loadInstitutional() {
       </tr>`;
     }).join('');
   } catch (e) {
-    if (tabLive('inst', tk, stock)) container.innerHTML = `<div class="error-msg">載入失敗：${e.message}</div>`;
+    if (tabLive('inst', tk, stock)) container.innerHTML = `<div class="error-msg can-retry">載入失敗：${errText(e)}</div>`;
   }
 }
 
@@ -110,6 +111,7 @@ function redrawHolders() {
 async function loadHolders() {
   const container = $('#chart-holders');
   const stock = currentStock, tk = tabTicket('holders');
+  holdData = { weeks: [], prices: [] };  // 載入中點級距按鈕時，別畫出上一檔
   container.innerHTML = '<div class="loading">載入中…（首次查詢約需 10 秒）</div>';
   $('#table-holders thead').innerHTML = '';
   $('#table-holders tbody').innerHTML = '';
@@ -124,7 +126,7 @@ async function loadHolders() {
     holdData = { weeks, prices };
     redrawHolders();
   } catch (e) {
-    if (tabLive('holders', tk, stock)) container.innerHTML = `<div class="error-msg">載入失敗：${e.message}</div>`;
+    if (tabLive('holders', tk, stock)) container.innerHTML = `<div class="error-msg can-retry">載入失敗：${errText(e)}</div>`;
   }
 }
 
@@ -157,6 +159,7 @@ async function holdersQuick(stock) {
 async function loadMargin() {
   const container = $('#chart-margin');
   const stock = currentStock, tk = tabTicket('margin');
+  $('#table-margin tbody').innerHTML = '';
   container.innerHTML = '<div class="loading">載入中…</div>';
   try {
     const [rows, px] = await Promise.all([
@@ -164,7 +167,7 @@ async function loadMargin() {
       Api.daily(stock, marginRange).catch(() => []),
     ]);
     if (!tabLive('margin', tk, stock)) return;
-    if (!rows.length) { container.innerHTML = '<div class="error-msg">查無融資融券資料（可能不能信用交易）</div>'; $('#table-margin tbody').innerHTML = ''; return; }
+    if (!rows.length) { container.innerHTML = '<div class="error-msg">查無融資融券資料（可能不能信用交易）</div>'; loadDtSbl(stock, tk); return; }
     rows.sort((a, b) => (a.date < b.date ? -1 : 1));
     const dates = new Set(rows.map(r => r.date));
     charts.margin = renderMargin(container,
@@ -184,7 +187,7 @@ async function loadMargin() {
       </tr>`;
     }).join('');
   } catch (e) {
-    if (tabLive('margin', tk, stock)) container.innerHTML = `<div class="error-msg">載入失敗：${e.message}</div>`;
+    if (tabLive('margin', tk, stock)) container.innerHTML = `<div class="error-msg can-retry">載入失敗：${errText(e)}</div>`;
   }
   loadDtSbl(stock, tk);
 }
@@ -312,7 +315,7 @@ async function loadWarrantBranch() {
     body.querySelectorAll('.wb-link').forEach(el =>
       el.addEventListener('click', () => openWarrantBranchHist(stock, d, el.dataset.n)));
   } catch (e) {
-    if (tabLive('branch', tk, stock)) body.innerHTML = `<div class="error-msg">載入失敗：${e.message}</div>`;
+    if (tabLive('branch', tk, stock)) body.innerHTML = `<div class="error-msg can-retry">載入失敗：${errText(e)}</div>`;
   }
 }
 
@@ -380,7 +383,7 @@ async function loadBranch() {
     loadMainHist(stock, tk, d.date);
     if (typeof brTypeInit === 'function') brTypeInit(stock, tk, d);
   } catch (e) {
-    if (tabLive('branch', tk, stock)) body.innerHTML = `<div class="error-msg">載入失敗：${e.message}</div>`;
+    if (tabLive('branch', tk, stock)) body.innerHTML = `<div class="error-msg can-retry">載入失敗：${errText(e)}</div>`;
   }
 }
 
@@ -443,7 +446,7 @@ async function loadMainHist(stock, tk, latest) {
         ${mc ? `<span>買進均價 <b style="color:#ff8fab">${numFmt(mc.avg, 2)}</b></span>` : ''}</div>
       ${mc ? `<p class="hint" style="padding:0 16px 6px">買進均價＝近 ${mc.n} 日每天「前 15 大買超分點」的買進均價，依買超張數加權（每天是不同分點，不是持股成本；期間若有除權息，含除權息前的價格）。K 線開「主力」會畫成粉色虛線。只描述，不是支撐壓力、不是買賣訊號。</p>` : ''}
       <div class="chart-container" id="chart-main" style="height:200px"></div>
-      <div class="legend-row"><span><span class="dot" style="background:#e6413c"></span>主力淨買</span><span><span class="dot" style="background:#1fa363"></span>主力淨賣</span><span><span class="dot" style="background:#f2c744"></span>累計（右軸）</span></div>
+      <div class="legend-row"><span><span class="dot" style="background:var(--up)"></span>主力淨買</span><span><span class="dot" style="background:var(--down)"></span>主力淨賣</span><span><span class="dot" style="background:#f2c744"></span>累計（右軸）</span></div>
       <details class="mh-more"><summary>每日明細</summary>
         <div class="table-wrap"><table class="data-table compact"><thead><tr><th>日期</th><th>前15買</th><th>前15賣</th><th>主力淨</th><th>買超均價</th><th>賣超均價</th></tr></thead>
         <tbody>${rows.slice().reverse().map(r => `<tr><td>${r.date.slice(5)}</td><td>${numFmt(r.buy)}</td><td>${numFmt(r.sell)}</td>
@@ -495,7 +498,7 @@ async function openBranchHist(stock, bid, bhid, name) {
     $('#brh-top').addEventListener('click', () => openBranchTop(bid, bhid, name, 1));
     $('#brh-close').addEventListener('click', closeModal);
   } catch (e) {
-    if (ms === modalSeq) $('#modal-card').innerHTML = `<div class="modal-title">${name}</div><div class="error-msg">載入失敗：${e.message}</div>`;
+    if (ms === modalSeq) $('#modal-card').innerHTML = `<div class="modal-title">${name}</div><div class="error-msg can-retry">載入失敗：${errText(e)}</div>`;
   }
 }
 
@@ -533,7 +536,7 @@ async function openBranchTop(bid, bhid, name, period) {
     $('#brt-close').addEventListener('click', closeModal);
   } catch (e) {
     if (ms !== modalSeq) return;
-    $('#modal-card').innerHTML = head + `<div class="error-msg">載入失敗：${e.message}</div>`;
+    $('#modal-card').innerHTML = head + `<div class="error-msg can-retry">載入失敗：${errText(e)}</div>`;
     wire();
   }
 }

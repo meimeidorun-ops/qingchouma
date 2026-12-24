@@ -12,13 +12,13 @@ function isOwner() { return !!localStorage.getItem('backend_token'); }
 function tokenQs() { return '&token=' + encodeURIComponent(localStorage.getItem('backend_token') || ''); }
 function backendToken() {
   const t = localStorage.getItem('backend_token') || '';
-  if (!t) throw new Error('尚未設定後端寫入密碼（請到 ⚙ 設定填一次）');
+  if (!t) throw new Error('這是擁有者功能，請到「更多 → 設定」填擁有者密碼');
   return t;
 }
 // 寫入類 API 的回應要檢查 status（原本沒檢查：密碼錯也顯示「已儲存」）
 async function writeJson(res) {
   const j = await res.json();
-  if (j.status === 401) throw new Error('後端寫入密碼不正確（請到 ⚙ 設定重新填）');
+  if (j.status === 401) throw new Error('擁有者密碼不正確（請到「更多 → 設定」重新填）');
   if (j.status !== 200) throw new Error(j.error || (j.result && j.result.error) || '後端寫入失敗');
   if (Array.isArray(j.results)) {
     const bad = j.results.find(r => r && r.ok === false);
@@ -151,6 +151,13 @@ async function gasGet(qs) {
   }
 }
 
+// 抓本站資料檔用：超過時間沒回來就放棄（原本手機網路斷在半路，會一直停在「載入中」，換股票也沒用）。ms 含下載內容的時間
+function fetchT(url, opts = {}, ms = 25000) {
+  const ac = new AbortController();
+  setTimeout(() => ac.abort(), ms);  // 已經下載完的不受影響
+  return fetch(url, Object.assign({}, opts, { signal: ac.signal }));
+}
+
 function marketFor(stockId) {
   const s = stockIndex.find(x => x.stock_id === stockId);
   if (s && s.type === 'tpex') return 'TWO';
@@ -160,7 +167,7 @@ function marketFor(stockId) {
 const Backend = {
   async list() {
     const json = await gasGet('action=list' + tokenQs());
-    if (json.status === 401) throw new Error('後端寫入密碼不正確（請到 ⚙ 設定重新填）');
+    if (json.status === 401) throw new Error('擁有者密碼不正確（請到「更多 → 設定」重新填）');
     if (json.status !== 200) throw new Error(json.error || 'backend error');
     return json.data;
   },
@@ -193,7 +200,7 @@ const Backend = {
       body: JSON.stringify({ action: 'remove', token: backendToken(), stock_id: stockId }),
     });
     const j = await res.json();
-    if (j.status === 401) throw new Error('後端寫入密碼不正確（請到 ⚙ 設定重新填）');
+    if (j.status === 401) throw new Error('擁有者密碼不正確（請到「更多 → 設定」重新填）');
     return j;  // 404（後端本來就沒有）視為已刪除
   },
 
@@ -263,7 +270,7 @@ const Backend = {
   // 自選股評分＋訊號（Apps Script 算好、快取 30 分鐘）。Returns {asOf, instDates, items:[{id,name,score,parts,pe,yoy,signals,...}]}
   async scores() {
     const json = await gasGet('action=scores' + tokenQs());
-    if (json.status === 401) throw new Error('後端寫入密碼不正確（請到 ⚙ 設定重新填）');
+    if (json.status === 401) throw new Error('擁有者密碼不正確（請到「更多 → 設定」重新填）');
     if (json.status !== 200) throw new Error(json.error || 'backend error');
     return json.data;
   },
@@ -302,7 +309,7 @@ const Backend = {
   // Watchlist group layout ({groups:[{id,name,ids}]}) shared across devices.
   async getGroups() {
     const json = await gasGet('action=groups' + tokenQs());
-    if (json.status === 401) throw new Error('後端寫入密碼不正確（請到 ⚙ 設定重新填）');
+    if (json.status === 401) throw new Error('擁有者密碼不正確（請到「更多 → 設定」重新填）');
     if (json.status !== 200) throw new Error(json.error || 'backend error');
     return json.data;
   },
@@ -458,10 +465,11 @@ function quoteLagMin(quotes) {
   if (!twMarketOpen()) return null;
   const n = new Date(Date.now() + 8 * 3600e3);
   const today = n.toISOString().slice(0, 10).replace(/-/g, '');
-  const nowMin = Math.min(n.getUTCHours() * 60 + n.getUTCMinutes(), 810);  // 13:30 之後不算延遲
+  const nowMin = Math.min(n.getUTCHours() * 60 + n.getUTCMinutes(), 805);  // 13:25 之後是收盤集合競價（沒有成交），不算延遲
   const mins = Object.values(quotes || {}).filter(q => q && q.date === today && q.time)
     .map(q => Number(q.time.slice(0, 2)) * 60 + Number(q.time.slice(3, 5)));
-  if (!mins.length || nowMin < 545) return null;  // 09:05 前剛開盤，不判斷
+  // 2026-12-24：檔數太少不判斷（只看一檔冷門股時，幾分鐘沒成交很正常，原本會誤判成鉅亨延遲、改走慢的備援）
+  if (mins.length < 10 || nowMin < 545) return null;  // 09:05 前剛開盤，不判斷
   return Math.max(0, nowMin - Math.max(...mins));
 }
 // 由報價判斷今天是否休市（在 Backend.quote 拿到資料後呼叫）
@@ -470,8 +478,10 @@ function noteMarketClosed(quotes) {
   const today = n.toISOString().slice(0, 10).replace(/-/g, '');
   const m = n.getUTCHours() * 60 + n.getUTCMinutes();
   const vals = Object.values(quotes || {}).filter(q => q && q.date);
-  if (!twMarketOpen() || m < 555 || vals.length < 3) return;
-  if (!vals.some(q => q.date === today)) { try { localStorage.setItem('tw_closed_day', today); } catch (e) {} }
+  // 已經看到今天的成交 → 之前若誤記「今天休市」就取消
+  if (vals.some(q => q.date === today)) { try { if (localStorage.getItem('tw_closed_day') === today) localStorage.removeItem('tw_closed_day'); } catch (e) {} return; }
+  if (!twMarketOpen() || m < 555 || vals.length < 10) return;  // 2026-12-24：3 → 10 檔（少數冷門股都還沒成交不代表休市）
+  try { localStorage.setItem('tw_closed_day', today); } catch (e) {}
 }
 // 快取是在「今天開盤前 / 收盤前」存的，而現在已經過了那個時間點 → 視為過期（避免收盤後還看到盤中價）。
 function twCrossedSession(savedAt) {
@@ -490,13 +500,22 @@ function twCrossedSession(savedAt) {
   Backend.list = () => !isOwner() ? Promise.resolve([]) : swr('list', 60e3, 1500, raw.list);  // 訪客看不到擁有者清單/EPS
   Backend.getGroups = () => !isOwner() ? Promise.resolve(null) : swr('groups', 60e3, 1500, raw.getGroups);
   Backend.quote = stocks => swr(qKey(stocks), qTtl(), 1500, () => raw.quote(stocks));
-  Backend.quotePeek = stocks => { const c = BK.read(qKey(stocks)); return c ? c.d : null; };
+  // 2026-12-24：暫存是按「整張清單」存的，加減一檔就對不到、整張變「載入中」→ 另外記每一檔這次開 App 的最後報價來補（只用同一天的）
+  const lastQ = {};
+  Backend.quotePeek = stocks => {
+    const c = BK.read(qKey(stocks));
+    if (c) return c.d;
+    const hit = stocks.filter(s => lastQ[s.stock_id]), day = hit.reduce((m, s) => { const d = lastQ[s.stock_id].date || ''; return d > m ? d : m; }, '');
+    const o = {};
+    for (const s of hit) if ((lastQ[s.stock_id].date || '') === day) o[s.stock_id] = lastQ[s.stock_id];
+    return Object.keys(o).length ? o : null;
+  };
   // 首頁用：快取夠新就用；否則一定去抓，抓不到要「丟錯」讓畫面知道（不能默默回傳昨天的舊報價——
   // 2026-09-30 中午就是這樣：兩個來源都失敗，swr 悄悄回了前一天存的報價，看起來像停在昨收）。
   Backend.quoteFresh = (stocks, force) => {  // force：不看暫存，一定重抓（首頁每次打開／切回／盤中 20 秒）
     const k = qKey(stocks), c = BK.read(k);
     if (!force && c && Date.now() - c.t < qTtl() && !twCrossedSession(c.t)) return Promise.resolve(c.d);
-    return raw.quote(stocks).then(d => { BK.write(k, d); return d; });
+    return raw.quote(stocks).then(d => { BK.write(k, d); Object.assign(lastQ, d); return d; });
   };
   Backend.closeAll = ids => swr('ca_' + bkHash(ids.join(',')), 30 * 60e3, 2000, () => raw.closeAll(ids));
   Backend.daily = (stock, days) => swr(`d_${stock.stock_id}_${days}`, twMarketOpen() ? 60e3 : 60 * 60e3, 2000, () => raw.daily(stock, days));
@@ -514,9 +533,9 @@ function twCrossedSession(savedAt) {
   // 寫入後讓相關快取失效，下次讀到的是新資料
   // 訪客：加減股票只存本機（不送後端）；EPS、匯入、分頁同步是擁有者功能
   const guestOnly = msg => () => Promise.reject(new Error(msg));
-  Backend.upsert = (stock, eps) => !isOwner() ? (eps && eps.epsYear !== undefined ? guestOnly('訪客模式不能儲存預估 EPS')() : Promise.resolve({ status: 200, guest: true }))
+  Backend.upsert = (stock, eps) => !isOwner() ? (eps && eps.epsYear !== undefined ? guestOnly('預估 EPS 要填擁有者密碼才能儲存')() : Promise.resolve({ status: 200, guest: true }))
     : raw.upsert(stock, eps).finally(() => BK.drop('list'));
-  Backend.bulkUpsert = (...a) => !isOwner() ? guestOnly('訪客模式不能匯入')() : raw.bulkUpsert(...a).finally(() => BK.drop('list'));
+  Backend.bulkUpsert = (...a) => !isOwner() ? guestOnly('匯入要填擁有者密碼')() : raw.bulkUpsert(...a).finally(() => BK.drop('list'));
   Backend.remove = (...a) => !isOwner() ? Promise.resolve({ status: 200, guest: true }) : raw.remove(...a).finally(() => BK.drop('list'));
   Backend.setGroups = (...a) => !isOwner() ? Promise.resolve({ status: 200, guest: true }) : raw.setGroups(...a).finally(() => BK.drop('groups'));
 })();

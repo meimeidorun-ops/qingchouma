@@ -20,11 +20,11 @@ function branchTypeTag(r) {
   b.id = 'rd-noflip';
   b.textContent = '排除隔日沖';
   ref.after(b);
-  // 「🔻 轉賣出」：先前有買、最新掃描日變成淨賣出的分點（radar.json 的 turn）
+  // 「轉賣出」：先前有買、最新掃描日變成淨賣出的分點（radar.json 的 turn）
   const t = document.createElement('button');
   t.className = 'range-btn';
   t.id = 'rd-turn';
-  t.textContent = '🔻 轉賣出';
+  t.textContent = '轉賣出';
   b.after(t);
 })();
 
@@ -109,9 +109,9 @@ async function openRadar() {
         <div style="display:flex;gap:8px;font-size:13px;margin-top:3px;flex-wrap:wrap">
           <span>${r.b}${r.hq ? ' <span class="dim">（總公司）</span>' : ''}${branchTypeTag(r)}</span>
           <span class="dim">買 ${r.bd} 天／賣 ${r.sd} 天｜收 ${r.nw} 支</span>
-          ${steady && !turned[r.id + '|' + r.b] ? '<span class="up">🔁 持續買進</span>' : ''}
-          ${turned[r.id + '|' + r.b] ? `<span class="down">🔻 最新一天轉賣 ${numFmt(Math.round(turned[r.id + '|' + r.b].sold / 1e4))} 萬</span>` : ''}
-          ${r.put > 0 ? `<span class="down">另買認售 ${numFmt(Math.round(r.put / 1e4))} 萬</span>` : ''}
+          ${steady && !turned[r.id + '|' + r.b] ? '<span class="up">持續買進</span>' : ''}
+          ${turned[r.id + '|' + r.b] ? `<span class="down">最新一天轉賣 ${numFmt(Math.round(turned[r.id + '|' + r.b].sold / 1e4))} 萬</span>` : ''}
+          ${r.put >= 5000 ? `<span class="down">另買認售 ${numFmt(Math.round(r.put / 1e4))} 萬</span>` : ''}
         </div>
         <div class="dim" style="font-size:12px;margin-top:2px">${(r.w || []).join('、')}</div>
       </div>`;
@@ -121,12 +121,13 @@ async function openRadar() {
       radarOpenStock(r.id, r.name);
     }));
   } catch (e) {
-    box.innerHTML = `<div class="error-msg">載入失敗：${e.message}</div>`;
+    box.innerHTML = `<div class="error-msg can-retry">載入失敗：${errText(e)}</div>`;
   }
 }
 
 // 打開個股頁並直接切到「分點 › 權證分點」；記住是從雷達來的 → 個股頁按返回回到雷達（同一個捲動位置）
 function radarOpenStock(id, name) {
+  if (/^IX/.test(id)) { openIndex('tse'); return; }  // 臺股指數權證：沒有個股頁，看大盤
   const sc = $('#screen-radar .pf-scroll');
   Radar.scroll = sc ? sc.scrollTop : 0;
   Radar.fromRadar = true;

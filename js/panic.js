@@ -33,7 +33,7 @@ async function openPanic() {
     const fRows = st.factors.filter(f => f.name !== '恐慌組合').slice(0, 24);
     const goodBad = (t) => t == null ? '' : t >= 2 ? 'up' : t <= -2 ? 'down' : '';
     const item = x => `<div class="rk-row" data-id="${x.id}">
-        <span class="rk-no" style="color:${x.combo >= 75 ? '#e6413c' : 'inherit'}">${x.combo}</span>
+        <span class="rk-no" style="color:${x.combo >= 75 ? 'var(--up)' : 'inherit'}">${x.combo}</span>
         <div class="rk-name"><b>${mkEsc(x.name)}</b> <span class="dim">${x.id}</span><br>
           <span class="dim">20 日 ${pct(x.d.pct20)}｜營收創高 ${x.revHi ?? '—'}｜轉折 ${x.revTurn ?? '—'}｜投信20日 ${x.t20 == null ? '—' : (x.t20 * 100).toFixed(1) + '%量'}</span></div>
         <div class="rk-val"><b class="${signClass(x.d.pct)}">${numFmt(x.d.close, 2)}</b> <span class="${signClass(x.d.pct)}">${pctFmt(x.d.pct)}</span></div>
@@ -43,7 +43,7 @@ async function openPanic() {
         <div>目前盤勢溫度 <b style="color:${m ? tempColor(m.temp) : ''}">${m ? m.temp : '—'}</b> ${m ? m.label : ''}</div>
         <div class="dim">${m && m.temp < 20 ? '現在就是研究裡的「恐慌期」' : '現在不是恐慌期（溫度 <20），清單仍可參考，但研究的情境不同'}</div>
       </div>
-      <div class="section-label">🔬 研究結論（${st.from.slice(0, 4)}～${st.to.slice(0, 4)}，${st.panicN} 個恐慌日樣本）</div>
+      <div class="section-label">研究結論（${st.from.slice(0, 4)}～${st.to.slice(0, 4)}，${st.panicN} 個恐慌日樣本）</div>
       <div class="pn-find">
         <p>恐慌時，<b class="up">跌最深、但營收還在創新高或轉好</b>的股票，之後 20～60 天平均比較強；<b class="down">恐慌前被投信大買、短線動能很強的熱門股</b>，之後平均比較弱（常被倒貨）。</p>
         <p>把這幾項合成「恐慌組合」分數：前 20% 的股票之後 20 天平均比同期全部股票多 <b>${pct(combo.ex20)}</b>、60 天多 <b>${pct(combo.ex60)}</b>（t 值 ${combo.t20 ?? '—'}／${combo.t60 ?? '—'}，大於 2 才算有統計意義）。</p>
@@ -55,9 +55,9 @@ async function openPanic() {
         </tbody></table></div>
         <div class="dim" style="padding:4px">t 值：每次樣本「條件排名」跟「之後報酬排名」的相關係數平均 ÷ 標準差 × √次數；紅＝顯著有幫助、綠＝顯著有害。超額＝前 20% 平均報酬減全部平均。</div>
       </details>
-      <div class="section-label">📋 今天恐慌組合分數最高 30 檔（成交金額前 350 大）</div>
+      <div class="section-label">今天恐慌組合分數最高 30 檔（成交金額前 350 大）</div>
       <div class="pn-list">${top.map(item).join('')}</div>
-      <div class="section-label">⚠ 分數最低 10 檔（歷史上恐慌期較弱的型態：漲多、投信大買、營收沒成長）</div>
+      <div class="section-label">分數最低 10 檔（歷史上恐慌期較弱的型態：漲多、投信大買、營收沒成長）</div>
       <div class="pn-list">${bottom.map(item).join('')}</div>
       <p class="hint" style="padding:6px 16px 20px">分數 0～100＝四項排名的平均（跌深 20 日、營收創新高、營收轉折、投信 20 日沒有大買）。資料日 ${(await Mk.load('day')).date.slice(5)}，每天收盤後更新。
         研究只涵蓋 2018 年以來約 30 次恐慌，樣本有限；請搭配自己的判斷、分散與停損，本頁不構成投資建議。</p>`;
@@ -66,7 +66,7 @@ async function openPanic() {
       openStock({ stock_id: el.dataset.id, stock_name: (day.get(el.dataset.id) || {}).name });
     }));
   } catch (e) {
-    box.innerHTML = `<div class="error-msg">載入失敗：${e.message}</div>`;
+    box.innerHTML = `<div class="error-msg can-retry">載入失敗：${errText(e)}</div>`;
   }
 }
 

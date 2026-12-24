@@ -99,7 +99,7 @@ function daysAgo(n) {
 
 const Api = {
   async stockList() {
-    const cached = localStorage.getItem('fm_stock_info');
+    const cached = localStorage.getItem('fm_stock_info2');
     if (cached) {
       try {
         const parsed = JSON.parse(cached);
@@ -109,12 +109,15 @@ const Api = {
     const data = await finmindGet('TaiwanStockInfo', {}, { ttlMs: 0 });
     const map = new Map();
     for (const row of data) {
-      if (row.type !== 'twse' && row.type !== 'tpex') continue;
+      if (!['twse', 'tpex', 'emerging'].includes(row.type)) continue;
+      const old = map.get(row.stock_id);
+      if (old && old.type !== 'emerging' && row.type === 'emerging') continue;  // 已經上市櫃的，不要被舊的興櫃資料蓋掉
       map.set(row.stock_id, row); // later rows overwrite -> latest info
     }
     const list = Array.from(map.values());
     try {
-      localStorage.setItem('fm_stock_info', JSON.stringify({ t: Date.now(), data: list }));
+      localStorage.removeItem('fm_stock_info');
+      localStorage.setItem('fm_stock_info2', JSON.stringify({ t: Date.now(), data: list }));
     } catch (e) {}
     return list;
   },

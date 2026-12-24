@@ -155,15 +155,15 @@ async function heatWatch() {
   const on = heatOn(), box = $('#wl-heat'), btn = $('#wl-view');
   if (!box) return;
   $('#screen-home').classList.toggle('hm-on', on);
-  if (btn) btn.textContent = on ? '☰ 清單' : '▦ 熱力圖';
+  if (btn) btn.textContent = on ? '清單' : '熱力圖';
   if (!on) { if (box.innerHTML) box.innerHTML = ''; return; }
   if (!homeActive() || !groups) return;   // 開 App 最早那一刻分組還沒讀好，等 renderWatchlist 再畫
   const byId = new Map(getWatchlist().map(s => [s.stock_id, s]));
   const list = activeGroup().ids.map(id => byId.get(id)).filter(Boolean);
-  if (!list.length) { heatWlSeq++; box.innerHTML = '<div class="empty-hint">這個清單還沒有股票<br>搜尋股票後點選 ☆ 即可加入</div>'; return; }
+  if (!list.length) { heatWlSeq++; box.innerHTML = ''; $('#screen-home').classList.remove('hm-on'); return; }  // 空清單：顯示清單那邊的引導
   const seq = ++heatWlSeq;
   let B;
-  try { B = await heatBase(); } catch (e) { if (seq === heatWlSeq && !box.querySelector('.hm-map')) box.innerHTML = `<div class="error-msg">熱力圖資料載入失敗：${mkEsc(e.message)}，可先切回清單</div>`; return; }
+  try { B = await heatBase(); } catch (e) { if (seq === heatWlSeq && !box.querySelector('.hm-map')) box.innerHTML = `<div class="error-msg can-retry">熱力圖暫時讀不到（${errText(e)}），可以先看清單</div>`; return; }
   if (seq !== heatWlSeq || !heatOn()) return;
   const Q = Backend.quotePeek(list) || {};
   const q = {};
@@ -237,13 +237,13 @@ async function heatMarket() {
     const W = Math.floor(Math.min(box.clientWidth || 360, 900)) - 12, H = Math.round(zoom ? Math.max(300, Math.min(W * 1.5, show.length * 3600 / W)) : Math.max(480, W > 600 ? W * 0.7 : W * 1.85));
     const capAll = all.reduce((t, r) => t + (r.cap || 0), 0), tsm = all.find(r => r.id === '2330');
     const day = `${asOf.slice(4, 6)}/${asOf.slice(6)}`;
-    const when = liveErr ? `⚠ 即時報價抓不到，收盤 ${B.dayDate.slice(5).replace('-', '/')}` : twMarketOpen() ? `即時 ${last.slice(8, 13)}` : `收盤 ${day}`;
+    const when = liveErr ? `⚠︎ 即時報價抓不到，收盤 ${B.dayDate.slice(5).replace('-', '/')}` : twMarketOpen() ? `即時 ${last.slice(8, 13)}` : `收盤 ${day}`;
     sum.innerHTML = `${zoom ? `<button class="range-btn" data-hback="1">‹ 全部</button><b>${HEAT_NAME[zoom]}</b>` : ''}<span>市值前 ${show.length} 大：${heatCount(show)}</span><span>${when}</span>${zoom ? '' : '<span>點產業名稱放大</span>'}`;
     box.innerHTML = heatDraw(secs, W, H, !zoom) +
       heatFoot(`${heatSizeNote()}${tsm && tsm.cap && capAll ? `；台積電實際占全部市值約 ${(tsm.cap / capAll * 100).toFixed(0)}%` : ''}。產業漲跌＝市值加權（含沒畫出來的成分股），跟「類股」頁用成交值加權不同。灰色「—」＝當天沒有報價。不含 ETF、DR；市值用集保股數${B.sharesDate ? `（${B.sharesDate.slice(5).replace('-', '/')}）` : ''}估算。紅漲綠跌，只描述今天漲跌，不是資金流向或買賣建議。`);
     HEAT.mk = secs.filter(s => s.rows.length).flatMap(s => s.rows).map(r => ({ stock_id: r.id, stock_name: r.name }));
   } catch (e) {
-    if (seq === Rank.seq) box.innerHTML = `<div class="error-msg">熱力圖載入失敗：${mkEsc(e.message)}，請稍後再試</div>`;
+    if (seq === Rank.seq) box.innerHTML = `<div class="error-msg can-retry">熱力圖暫時讀不到（${errText(e)}）</div>`;
   }
 }
 

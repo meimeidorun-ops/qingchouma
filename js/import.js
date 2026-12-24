@@ -79,15 +79,19 @@ async function applyAnchorsItems(items, epsYear) {
 // ---- Import watchlist ----
 async function importWatchlist(raw) {
   await ensureStockIndex();
-  const codes = raw.split(/[,，\s]+/).map(s => s.trim()).filter(Boolean);
+  const codes = raw.split(/[,，、;；\s]+/).map(s => s.trim()).filter(Boolean);
   const byId = new Map(stockIndex.map(s => [s.stock_id, s]));
   const list = getWatchlist();
   const existingIds = new Set(list.map(s => s.stock_id));
-  let added = 0;
+  let added = 0, same = 0;
   const notFound = [];
   const newStocks = [];
-  for (const code of codes) {
-    if (existingIds.has(code)) continue;
+  const g = activeGroup();
+  for (const code of new Set(codes)) {
+    if (existingIds.has(code)) {  // 已經在自選：只補進目前這個清單
+      if (!g.ids.includes(code)) { g.ids.push(code); added++; } else same++;
+      continue;
+    }
     const stock = byId.get(code);
     if (!stock) { notFound.push(code); continue; }
     list.push({ stock_id: stock.stock_id, stock_name: stock.stock_name });
@@ -98,13 +102,13 @@ async function importWatchlist(raw) {
   setWatchlist(list);
   activeGroup().ids.push(...newStocks.map(s => s.stock_id));
   saveGroups();
-  if (newStocks.length) {
+  if (newStocks.length && isOwner()) {
     newStocks.forEach(s => pendSet('add', s.stock_id, true));
     Backend.bulkUpsert(newStocks.map(s => ({
       stock_id: s.stock_id, stock_name: s.stock_name, market: marketFor(s.stock_id),
     }))).then(() => newStocks.forEach(s => pendSet('add', s.stock_id, false)))
       .catch(e => { console.warn('backend bulkUpsert failed', e); toastWarn(e); });
   }
-  return { added, total: codes.length, notFound };
+  return { added, same, total: codes.length, notFound };
 }
 

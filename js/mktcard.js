@@ -29,9 +29,9 @@
   card.classList.remove('collapsed');
 
   const TOOLS = [
-    { k: 'search', ic: '🔍', t: '搜尋' },
-    { k: 'xg-bar', ic: '🧭', t: '小哥', why: '小哥戰法' },
-    { k: 'rep-bar', ic: '📋', t: '報告', why: '盤後報告' },
+    { k: 'search', ic: icon('search'), t: '搜尋' },
+    { k: 'xg-bar', ic: icon('xiaoge'), t: '小哥戰法', why: '小哥戰法' },
+    { k: 'rep-bar', ic: icon('report'), t: '盤後報告', why: '盤後報告' },
   ];
   // 12/18（v137，許願池「各年齡層試用」使用者答「照你建議改」）：週K、溫度都是開大盤頁、國際跟底部重複 → 拿掉這三個圖示。
   // 週MACD 紅綠點改貼在底部導覽「大盤」鈕上（navbar.js 載入較晚，用 #bottom-nav 找；找不到就略過）。
@@ -49,6 +49,7 @@
     home.classList.toggle('search-open', on);
     box.querySelector('[data-k="search"]').classList.toggle('on', on);
     if (on && sinp) setTimeout(() => sinp.focus(), 30);
+    if (!on && sinp && sinp.value) { sinp.value = ''; sinp.dispatchEvent(new Event('input')); }  // 不然結果還蓋在清單上
   }
   if (sinp) sinp.addEventListener('blur', () => {
     setTimeout(() => { if (!sinp.value.trim() && document.activeElement !== sinp) setSearch(false); }, 200);

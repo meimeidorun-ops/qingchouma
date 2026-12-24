@@ -142,7 +142,7 @@ async function ixDrawMain() {
     if (range) { try { Ix.charts.k.timeScale().setVisibleLogicalRange(range); } catch (e) {} }
     $('#ix-note').textContent = Ix.showInst && !m ? '三大法人資料暫時抓不到' : '';
   } catch (e) {
-    if (tabLive('ix-main', tk)) box.innerHTML = `<div class="error-msg">載入失敗：${e.message}</div>`;
+    if (tabLive('ix-main', tk)) box.innerHTML = `<div class="error-msg can-retry">載入失敗：${errText(e)}</div>`;
   }
 }
 
@@ -175,7 +175,7 @@ async function ixDrawChips() {
     }).join('');
   } catch (e) {
     if (!tabLive('ix-chips', tk)) return;
-    const msg = `<div class="error-msg">載入失敗：${e.message}（大盤籌碼每個交易日傍晚更新）</div>`;
+    const msg = `<div class="error-msg can-retry">載入失敗：${errText(e)}（大盤籌碼每個交易日傍晚更新）</div>`;
     instBox.innerHTML = msg; mgBox.innerHTML = msg;
   }
 }

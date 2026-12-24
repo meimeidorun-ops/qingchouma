@@ -96,7 +96,7 @@ function rqSvg(res) {
 
 function rqInfo(p) {
   if (!p) return '<div class="rq-info dim">點圖上的圓點看族群數字</div>';
-  const warn = p.lead && p.lead.share >= 50 ? `<br><span class="rq-warn">⚠ ${mkEsc(p.lead.name)} 占這族群成交值 ${p.lead.share.toFixed(0)}%，位置主要反映這一檔</span>` : '';
+  const warn = p.lead && p.lead.share >= 50 ? `<br><span class="rq-warn">⚠︎ ${mkEsc(p.lead.name)} 占這族群成交值 ${p.lead.share.toFixed(0)}%，位置主要反映這一檔</span>` : '';
   return `<div class="rq-info"><div><b>${mkEsc(p.name)}</b>（${p.n} 檔）<span class="rq-tag">${RQ_NAME[rqQuad(p)]}</span><br>
     5日 <b class="${signClass(p.y)}">${rqPct(p.y)}</b>｜外資＋投信 5 日 <b class="${signClass(p.amt)}">${rqYi(p.amt)}</b>（占成交 ${rqPct(p.x)}）｜日均成交 ${numFmt(p.money20 / 100, 0)} 億${p.lead ? `｜最大 ${mkEsc(p.lead.name)} ${p.lead.share.toFixed(0)}%` : ''}${warn}</div>
     <button class="rq-go" data-go="${mkEsc(p.code)}">看成分股 ›</button></div>`;
@@ -125,7 +125,7 @@ function rqPaint() {
   if (!res.pts.length) { box.innerHTML = '<div class="rq-bar"><span>族群輪動四象限</span><span class="dim">資料不足</span></div>'; return; }
   const sel = res.pts.find(p => p.code === RQ.sel) || null;
   box.innerHTML = `<div class="rq-bar" data-tog="1"><span>輪動四象限</span><span class="rq-sum">${rqSummary(res)}</span><span class="rq-arw">${open ? '▴' : '▾'}</span></div>` +
-    (open ? `${rqSvg(res)}${rqInfo(sel)}<div class="rq-note" data-help="1">${res.from.slice(5)}～${res.to.slice(5)} 收盤・上下＝5 日漲跌、左右＝外資＋投信買賣超占成交值・點大＝成交值大${res.aligned ? '' : `・⚠ 法人到 ${res.to.slice(5)}、價格到 ${res.dayDate.slice(5)}`}<br>只描述已發生的事，不是買賣建議 <u>說明</u></div>` : '');
+    (open ? `${rqSvg(res)}${rqInfo(sel)}<div class="rq-note" data-help="1">${res.from.slice(5)}～${res.to.slice(5)} 收盤・上下＝5 日漲跌、左右＝外資＋投信買賣超占成交值・點大＝成交值大${res.aligned ? '' : `・⚠︎ 法人到 ${res.to.slice(5)}、價格到 ${res.dayDate.slice(5)}`}<br>只描述已發生的事，不是買賣建議 <u>說明</u></div>` : '');
 }
 
 async function rqLoad() {

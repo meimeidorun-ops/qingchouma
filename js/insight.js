@@ -114,11 +114,11 @@ async function paintInsight(stock) {
     box.onclick = () => {
       const li = (arr, cls) => arr.length ? arr.map(x => `<li class="${cls}">${x}</li>`).join('') : '<li class="dim">（沒有特別的）</li>';
       showModal(`<div class="modal-title">${mkEsc(stock.stock_name || stock.stock_id)} 規則摘要</div>
-        <div class="dim" style="margin:-4px 0 8px;font-size:12px">⚠ 這些規則<b>還沒經過歷史回測</b>，只是把數據整理成「偏多／偏空」，不代表之後會漲或跌。</div>
+        <div class="dim" style="margin:-4px 0 8px;font-size:12px">⚠︎ 這些規則<b>還沒經過歷史回測</b>，只是把數據整理成「偏多／偏空」，不代表之後會漲或跌。</div>
         <div class="ins-grid">${chip('基本面', r.sc.fund)}${chip('估值', r.sc.val)}${chip('籌碼面', r.sc.chip)}${chip('技術面', r.sc.tech)}</div>
-        <div class="ins-sec up">✅ 優勢</div><ul class="ins-ul">${li(r.pro, 'up')}</ul>
-        <div class="ins-sec down">⚠ 風險</div><ul class="ins-ul">${li(r.con, 'down')}</ul>
-        <div class="ins-sec">📌 其他觀察</div><ul class="ins-ul">${li(r.neu, '')}</ul>
+        <div class="ins-sec up">優勢</div><ul class="ins-ul">${li(r.pro, 'up')}</ul>
+        <div class="ins-sec down">風險</div><ul class="ins-ul">${li(r.con, 'down')}</ul>
+        <div class="ins-sec">其他觀察</div><ul class="ins-ul">${li(r.neu, '')}</ul>
         ${r.mkt ? `<div class="ins-mkt">大盤溫度 <b style="color:${tempColor(r.mkt.temp)}">${r.mkt.temp}</b> ${r.mkt.label}${r.mkt.temp < 20 ? '：整體在恐慌區，個股常被一起錯殺，也常一起反彈，波動會比平常大。' : r.mkt.temp >= 80 ? '：整體偏熱，留意追高風險。' : '。'}</div>` : ''}
         <p class="dim" style="margin-top:8px">依公開資料用固定規則整理（資料日 ${r.date.slice(5)}），每一面向的評估是「目前數據偏向哪一邊」，<b>不是買賣建議</b>，也沒有考慮你的資金和風險承受度。要不要買、買多少，請搭配自己的判斷與停損。</p>
         <button class="modal-btn" id="ins-close" style="text-align:center;margin-top:10px">關閉</button>`);

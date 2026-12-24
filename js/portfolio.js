@@ -26,7 +26,7 @@ const Portfolio = {
   async load() {
     // 2026-10-14：改走 gasGet（有逾時與重試一次；原本 fetch 沒有上限，後端卡住時頁面一直轉）
     const json = await gasGet(`action=portfolio&token=${encodeURIComponent(backendToken())}`);
-    if (json.status === 401) throw new Error('後端寫入密碼不正確或沒填（請到首頁 ⚙ 設定填一次）');
+    if (json.status === 401) throw new Error('擁有者密碼不正確或沒填（請到「更多 → 設定」）');
     if (json.status !== 200) throw new Error(json.error || '後端還沒有操作計畫功能（請先更新 Apps Script）');
     this.lots = json.data.lots || [];
     this.settings = json.data.settings;
@@ -71,6 +71,7 @@ const Portfolio = {
         } catch (e) { console.warn('closeAll failed', e); }
       }
     }
+    if (!Object.keys(q).length && Object.keys(this.quotes || {}).length) q = this.quotes;  // 報價全部失敗：留上次的，不要變成 +0
     this.quotes = q;
     try { localStorage.setItem('portfolio_quotes', JSON.stringify(q)); } catch (e) {}
     try {
@@ -108,7 +109,10 @@ function pfLotStatus(lot) {
     else if (days >= (s.max_hold_days || 90) - 14) chips.push(['warn', `剩 ${(s.max_hold_days || 90) - days} 天`]);
   }
   const e = Portfolio.eps[lot.stock_id];
-  const eps = e ? e['eps' + (s.eps_year || 2026)] : null;
+  // 後端欄位是「第一年／第二年」（epsA／epsB，第一年＝epsYear）；換年度後 eps2026 這個名字裝的其實是 2027 年，不能直接用
+  const yk = (s.eps_year || 2026) - (Number(e && e.epsYear) || 2026);
+  const eA = e ? (e.epsA !== undefined ? e.epsA : e.eps2026) : null, eB = e ? (e.epsB !== undefined ? e.epsB : e.eps2027) : null;
+  const eps = yk <= 0 ? eA : yk === 1 ? eB : null;
   const pe = price != null && eps > 0 ? price / eps : null;
   if (pe != null && pe >= (s.pe_sell || 30)) chips.push(['bad', `本益比 ${pe.toFixed(1)}`]);
   return { price, pnlPct, pnl, days, pe, chips };
@@ -323,7 +327,7 @@ async function openPortfolio(refresh = true) {
   showScreen('screen-portfolio');
   if (!isOwner()) {  // 訪客：不顯示任何暫存（可能是這台以前擁有者留下的）
     ['#pf-summary', '#pf-stockplan', '#pf-midlong', '#pf-advice'].forEach(s => { const el = $(s); if (el) el.innerHTML = ''; });
-    $('#pf-list').innerHTML = '<div class="empty-hint">訪客模式：操作計畫是擁有者功能（到 ⚙ 設定填「後端寫入密碼」）</div>';
+    $('#pf-list').innerHTML = '<div class="empty-hint">這裡是擁有者的買賣紀錄<br>有密碼的話，先到設定登入<br><button class="modal-btn pf-login" data-ge="login">到設定登入</button></div>';
     return;
   }
   if (Portfolio.loadCache()) renderPortfolio();
@@ -334,6 +338,7 @@ async function openPortfolio(refresh = true) {
     await Portfolio.loadQuotes();
     renderPortfolio();
   } catch (e) {
+    if (Portfolio.lots.length) { toastWarn(new Error(`沒有更新成功，先顯示上次的資料（${e.message}）`)); return; }
     $('#pf-list').innerHTML = `<div class="empty-hint">讀取失敗：${pfEsc(e.message)}</div>`;
   }
 }
@@ -386,6 +391,9 @@ async function pfAddForm(prefill = {}) {
     if (!hit) return ($('#pf-f-msg').textContent = '請輸入正確的股票代號');
     if (!(shares > 0) || !(price > 0)) return ($('#pf-f-msg').textContent = '股數和成交價都要填');
     if (type === 'plan' && !reason) return ($('#pf-f-msg').textContent = '短線計畫請寫下買進理由');
+    const btn = $('#pf-f-save');
+    if (btn.disabled) return;  // 2026-12-24 修：後端要等幾秒，連點兩下會記成兩筆買進
+    btn.disabled = true;
     $('#pf-f-msg').textContent = '儲存中…';
     try {
       await Portfolio.api({ action: 'lotAdd', lot: {
@@ -395,7 +403,7 @@ async function pfAddForm(prefill = {}) {
       try { localStorage.setItem('pf_acct_last', acct); } catch (e) { /* ignore */ }
       closeModal();
       openPortfolio();
-    } catch (e) { $('#pf-f-msg').textContent = `儲存失敗：${e.message}`; }
+    } catch (e) { btn.disabled = false; $('#pf-f-msg').textContent = `儲存失敗：${e.message}`; }
   });
 }
 
@@ -466,12 +474,15 @@ function pfSellForm(l) {
   $('#pf-s-save').addEventListener('click', async () => {
     const shares = Number($('#pf-s-shares').value), price = Number($('#pf-s-price').value);
     if (!(shares > 0) || shares > l.shares || !(price > 0)) return ($('#pf-s-msg').textContent = '股數或價格不正確');
+    const btn = $('#pf-s-save');
+    if (btn.disabled) return;  // 連點兩下會賣兩次
+    btn.disabled = true;
     $('#pf-s-msg').textContent = '儲存中…';
     try {
       await Portfolio.api({ action: 'lotSell', id: l.id, shares, price, date: $('#pf-s-date').value || pfToday(), note: $('#pf-s-note').value.trim() });
       closeModal();
       openPortfolio();
-    } catch (e) { $('#pf-s-msg').textContent = `儲存失敗：${e.message}`; }
+    } catch (e) { btn.disabled = false; $('#pf-s-msg').textContent = `儲存失敗：${e.message}`; }
   });
 }
 
@@ -506,9 +517,9 @@ function pfSettingsForm() {
 document.addEventListener('DOMContentLoaded', () => {
   $('#btn-portfolio').addEventListener('click', () => openPortfolio());
   $('#btn-pf-back').addEventListener('click', () => goHome());
-  $('#btn-pf-add').addEventListener('click', () => pfAddForm());
-  $('#btn-pf-settings').addEventListener('click', pfSettingsForm);
-  $$('#pf-tabs .range-btn').forEach(b => b.addEventListener('click', () => { Portfolio.view = b.dataset.view; renderPortfolio(); }));
+  $('#btn-pf-add').addEventListener('click', () => (isOwner() ? pfAddForm() : openPortfolio()));
+  $('#btn-pf-settings').addEventListener('click', () => (isOwner() ? pfSettingsForm() : openPortfolio()));
+  $$('#pf-tabs .range-btn').forEach(b => b.addEventListener('click', () => { if (!isOwner()) return; Portfolio.view = b.dataset.view; renderPortfolio(); }));
 });
 
 // 中長線核心衛星（模擬帳戶）：核心 0050 70%＋衛星（新版評分前 10 名）30%，每季換股。資料由電腦上的 Agent 每天 18:45 算好寫回。
@@ -565,7 +576,7 @@ function renderStockPlan() {
         <button class="modal-btn" id="sp-no">這次不要</button></div>
       <p class="hint">${late ? '已過 13:15，今天來不及送（盤中零股到 13:30）；明天中午再確認。' : '按「確認送出」後，電腦會用當下報價算限價（買最多高 0.5%、賣最多低 0.5%），2～3 分鐘內送出。只限今天有效。'}</p>` : ''}
     ${sent ? `<div class="pf-card-title" style="margin-top:8px">已送出 ${pfEsc(r.at || '')}</div><ul class="pf-list">${sent}</ul>` : ''}
-    ${(r.errors || []).length ? `<p class="hint">⚠ ${r.errors.map(pfEsc).join('<br>⚠ ')}</p>` : ''}
+    ${(r.errors || []).length ? `<p class="hint">⚠︎ ${r.errors.map(pfEsc).join('<br>⚠︎ ')}</p>` : ''}
     ${r.note ? `<p class="hint">${pfEsc(r.note)}</p>` : ''}
     ${(r.reconcile || []).length ? `<p class="hint">${r.reconcile.map(pfEsc).join('<br>')}</p>` : ''}
     <p class="hint">規則計算，非投資建議；按下確認＝你本人決定送出。</p>
@@ -576,7 +587,7 @@ function renderStockPlan() {
       const res = await Portfolio.api({ action: 'stockConfirm', planId: p.id, decision: yes ? 'yes' : 'no' });
       Portfolio.stockPlan = res.plan || Portfolio.stockPlan;
       renderStockPlan();
-    } catch (e) { alert(e.message); openPortfolio(true); }
+    } catch (e) { toastWarn(e); openPortfolio(true); }
   };
   const y = $('#sp-yes'), n = $('#sp-no');
   if (y) y.addEventListener('click', () => decide(true));
