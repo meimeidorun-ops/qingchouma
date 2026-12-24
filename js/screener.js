@@ -10,6 +10,8 @@ const SCR_GROUPS = [
     ['up', '今天上漲'], ['ma60', '站上季線'], ['high60', '創 60 日新高'], ['up5', '5 日上漲'],
     ['rsiLow', 'RSI<30 超賣'], ['notHot', '溫度不過熱（<80）'], ['cold', '溫度偏冷（<40）'], ['volUp', '量增（成交值>20日均×1.5）'],
   ]],
+  // 2026-12-24（許願池）：月K MACD 柱狀體，四顆單選；mk/mmacd.json（Agent macd_month_export.py）
+  ['月K柱', [['mmUp', '柱向上'], ['mmNeg', '綠柱縮短'], ['mmTurn', '剛翻紅'], ['mmPos', '紅柱變長']]],
   ['基本面', [
     ['score70', '評分 ≥70'], ['revHigh', '營收創新高（≥80）'], ['revTurn', '營收轉折（≥80）'], ['pe15', '本益比 <15'],
     ['yld5', '殖利率 ≥5%'], ['yoy20', '月營收年增 ≥20%'], ['rev12', '月營收創一年新高'], ['pb1', '淨值比 <1'],
@@ -17,6 +19,9 @@ const SCR_GROUPS = [
   ['範圍', [['liq', '成交值 ≥1 億'], ['liq5', '成交值 ≥5 億'], ['tse', '只看上市'], ['otc', '只看上櫃']]],
 ];
 const SCR_LABEL = Object.fromEntries(SCR_GROUPS.flatMap(g => g[1]));
+const SCR_MM = { mmUp: 0, mmNeg: 1, mmTurn: 2, mmPos: 3 };  // 值＝mmacd.json 狀態碼（0＝三種都算）
+Object.assign(SCR_LABEL, { mmUp: '月K MACD 柱向上', mmNeg: '月K MACD 綠柱縮短', mmTurn: '月K MACD 剛翻紅', mmPos: '月K MACD 紅柱變長' });
+const scrMmKey = () => Object.keys(SCR_MM).find(k => Scr.on.has(k)) || null;
 const SCR_SORT = [['money', '成交值'], ['pct', '漲跌幅'], ['score', '評分'], ['f5', '外資5日'], ['t5', '投信5日']];
 const Scr = {
   on: new Set((() => { try { return JSON.parse(localStorage.getItem('scr_on') || 'null') || ['liq', 'ft5', 'ma60']; } catch (e) { return ['liq', 'ft5', 'ma60']; } })()),
@@ -32,7 +37,10 @@ function scrPanelHtml() {
 }
 
 async function scrRows(day, px) {
-  const [inst, mg, sc, tp, dtd, val] = await Promise.all(['inst', 'margin', 'scores', 'temp', 'dt', 'val'].map(n => Mk.load(n).catch(() => null)));
+  const mmK = scrMmKey();
+  const [inst, mg, sc, tp, dtd, val, mm] = await Promise.all(['inst', 'margin', 'scores', 'temp', 'dt', 'val', mmK && 'mmacd'].map(n => n ? Mk.load(n).catch(() => null) : null));
+  if (mmK && !mm) throw new Error('月K MACD 資料暫時抓不到');
+  let mmN = 0;  // 只看月K條件（不管其他條件）有幾檔
   const DL = dtd ? dtd.days.length : 0;
   const on = Scr.on, L = inst ? inst.days.length : 0, ML = mg ? mg.days.length : 0;
   const run = (a, sgn) => { let n = 0; while (a && n < a.length && a[a.length - 1 - n] * sgn > 0) n++; return n; };
@@ -43,6 +51,8 @@ async function scrRows(day, px) {
     if (!/^[1-9]\d{3}$/.test(id)) continue;  // 普通股
     const p = px.get(id) || d;
     if (p.pct == null || p.close == null) continue;
+    const MM = mm && mm.s[id];  // [狀態碼, 柱連續往上/往下月數, 柱÷股價%, DIF 在 0 軸上]
+    if (mmK) { if (!MM || !MM[0] || (SCR_MM[mmK] && MM[0] !== SCR_MM[mmK])) continue; mmN++; }
     if (need('liq') && !(p.money >= 100)) continue;
     if (need('liq5') && !(p.money >= 500)) continue;
     if (need('tse') && d.mkt !== 'TPE') continue;
@@ -95,17 +105,27 @@ async function scrRows(day, px) {
     if (need('revTurn') && !(S[3] >= 80)) continue;
     if (need('pe15') && !(S && S[7] != null && S[7] > 0 && S[7] < 15)) continue;
     const f5 = sum(f, 5) * p.close, t5 = sum(t, 5) * p.close;  // 張×元＝千元
-    rows.push({ id, name: d.name, px: p, score: S ? S[0] : null, f5, t5, temp: T ? T[0] : null,
+    rows.push({ id, name: d.name, px: p, score: S ? S[0] : null, f5, t5, temp: T ? T[0] : null, mm: mmK ? MM : null,
       v: { money: p.money || 0, pct: p.pct, score: S ? S[0] ?? -1 : -1, f5, t5 }[Scr.sort] });
   }
   rows.sort((a, b) => b.v - a.v);
   const total = rows.length;
-  const out = rows.map(r => ({ id: r.id, name: r.name, px: r.px, score: r.score, cls: 'flat', main: '',
+  const out = rows.map(r => ({ id: r.id, name: r.name, px: r.px, score: r.score, cls: r.mm && r.mm[0] === 1 ? 'down' : r.mm ? 'up' : 'flat', main: r.mm ? `月柱${['', '綠縮', '翻紅', '紅增'][r.mm[0]]} ${r.mm[1]}月` : '',
     sub: `成交 ${numFmt((r.px.money || 0) / 100, 1)} 億｜外資5日 ${r.f5 >= 0 ? '+' : ''}${numFmt(r.f5 / 1e5, 1)} 億｜投信5日 ${r.t5 >= 0 ? '+' : ''}${numFmt(r.t5 / 1e5, 1)} 億${r.temp != null ? `｜溫度 ${r.temp}` : ''}` }));
   const conds = [...on].map(k => SCR_LABEL[k]).filter(Boolean);
-  const note = `選股｜符合 ${total} 檔${total > 100 ? '（顯示前 100）' : ''}｜條件：${conds.join('、') || '無（全部）'}｜法人 ${inst ? inst.days[L - 1].slice(5) : '—'}、融資 ${mg ? mg.days[ML - 1].slice(5) : '—'}`;
+  const mmNote = !mmK ? '' : `${SCR_LABEL[mmK]} ${mmN} 檔${total < mmN ? `，加上其他條件剩 ${total} 檔` : ''}${[...on].some(k => k !== mmK && k !== 'liq' && k !== 'liq5') ? ' <button class="scr-chip" data-scrmm="1">只看月K條件</button>' : ''}｜資料 ${mm.date.slice(5)} 收盤（還原權息）｜向上＝柱子連續 2 個月以上往上；本月還沒收完，月底前可能變；只描述狀態，沒有回測、不是買賣訊號<br>`;
+  const note = `${mmNote}選股｜符合 ${total} 檔${total > 100 ? '（顯示前 100）' : ''}｜條件：${conds.join('、') || '無（全部）'}｜法人 ${inst ? inst.days[L - 1].slice(5) : '—'}、融資 ${mg ? mg.days[ML - 1].slice(5) : '—'}`;
   return { rows: out, note };
 }
+// 「只看月K條件」：留月K條件＋成交值門檻，其他清掉（按鈕在 #rk-summary，每次重畫）
+$('#rk-summary').addEventListener('click', e => {
+  if (!e.target.closest('[data-scrmm]')) return;
+  const k = scrMmKey();
+  if (!k) return;
+  Scr.on = new Set([Scr.on.has('liq5') ? 'liq5' : 'liq', k]);
+  Scr.save();
+  openRank();
+});
 
 // 條件按鈕（事件綁在 #rk-list，畫面重畫也有效）
 $('#rk-list').addEventListener('click', e => {
@@ -119,6 +139,7 @@ $('#rk-list').addEventListener('click', e => {
       // 互斥的條件
       const ex = { tse: 'otc', otc: 'tse', liq: 'liq5', liq5: 'liq', fbuy3: 'fsell3', fsell3: 'fbuy3', mgdn5: 'mgup5', mgup5: 'mgdn5', notHot: 'cold', cold: 'notHot', sbldn5: 'sblup5', sblup5: 'sbldn5' }[k];
       if (ex) Scr.on.delete(ex);
+      if (k in SCR_MM) for (const o in SCR_MM) if (o !== k) Scr.on.delete(o);
     }
   } else if (b.dataset.scrsort) Scr.sort = b.dataset.scrsort;
   else if (b.dataset.scrclear) Scr.on = new Set(['liq']);

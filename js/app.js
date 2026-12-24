@@ -61,6 +61,28 @@ const KL_PERIOD = { '1w': { kind: 'w', name: '週', show: 52, ma: [{ n: 10, colo
                     '1M': { kind: 'm', name: '月', show: 36, ma: [{ n: 6, color: '#f2c744', label: 'MA6月' }, { n: 12, color: '#7aa2f7', label: 'MA12月' }] } };
 const klPeriod = () => KL_PERIOD[klineInterval] || null;
 klineOpts.indW = (() => { const v = localStorage.getItem('kl_ind_w'); return v == null ? 'macd' : v; })();
+// 2026-12-24：從「月K MACD」選股點進來 → 暫時切 月K＋MACD＋還原權息；不寫 localStorage，離開後照存的設定還原
+let klTmp = null;  // 原本的週期；null＝沒有暫時切換
+function klSetInterval(v) {
+  klineInterval = v;
+  $$('#kline-interval .range-btn').forEach(b => b.classList.toggle('active', b.dataset.interval === v));
+  $('#kline-range').style.display = v === '1d' ? '' : 'none';
+  klPaintPeriodBar();
+}
+function klTmpSet(on) {
+  if (on && klTmp == null) {
+    klTmp = klineInterval;
+    klineOpts.indW = 'macd';
+    klAdjOn = true;
+    klSetInterval('1M');
+  } else if (!on && klTmp != null) {
+    const v = klTmp, s = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+    klTmp = null;
+    klineOpts.indW = s('kl_ind_w') == null ? 'macd' : s('kl_ind_w');
+    klAdjOn = s('kl_adj') === '1';
+    klSetInterval(v);
+  }
+}
 const klInd = () => klPeriod() ? (klineOpts.indW || null) : klineOpts.indicator;
 // 5 年日K 只放記憶體（每檔約 1,200 根，存手機 localStorage 會很快塞滿），盤中 1 分鐘、盤後 10 分鐘內重用
 const klLongCache = new Map();
@@ -378,7 +400,7 @@ function stepStock(delta) {
   const next = navStocks[(idx + delta + navStocks.length) % navStocks.length];
   // 2026-11-22：上一檔／下一檔停在原本的頁籤（例如在「獲利」看完換下一檔還是「獲利」）
   const cur = ($('.tab-btn.active') || {}).dataset;
-  openStock({ stock_id: next.stock_id, stock_name: next.stock_name }, { keepTab: cur && cur.tab });
+  openStock({ stock_id: next.stock_id, stock_name: next.stock_name }, { keepTab: cur && cur.tab, klTmp: klTmp != null });
 }
 
 function stopRtTimer() {
@@ -394,6 +416,7 @@ function goHome() {
 
 async function openStock(stock, opts = {}) {
   currentStock = stock;
+  klTmpSet(!!opts.klTmp);
   if (!navStocks.some(s => s.stock_id === stock.stock_id)) navStocks = [];
   updateNavButtons();
   showScreen('screen-detail');
@@ -1534,11 +1557,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   $$('#kline-interval .range-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      $$('#kline-interval .range-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      klineInterval = btn.dataset.interval;
-      $('#kline-range').style.display = klineInterval === '1d' ? '' : 'none';
-      klPaintPeriodBar();
+      klTmpSet(false);  // 自己選了週期 → 結束暫時切換，指標與還原權息回到存的設定
+      klSetInterval(btn.dataset.interval);
       loadKline();
     });
   });

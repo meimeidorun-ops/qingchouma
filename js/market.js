@@ -630,7 +630,9 @@ async function openRank() {
       Rank.scroll = sc ? sc.scrollTop : 0;
       Rank.fromRank = true;
       navStocks = Rank.rows.map(x => ({ stock_id: x.id, stock_name: x.name || x.id }));  // 上一檔／下一檔跟著排行順序
-      openStock(navStocks[Number(el.dataset.i)]);
+      // 用月K MACD 條件選出來的 → 直接開月K＋MACD＋還原權息（只限這次，不改使用者存的設定）
+      const mm = Rank.cat === 'screen' && typeof scrMmKey === 'function' && scrMmKey();
+      openStock(navStocks[Number(el.dataset.i)], mm ? { keepTab: 'kline', klTmp: true } : {});
     }));
   } catch (e) {
     if (seq === Rank.seq) box.innerHTML = `<div class="error-msg">載入失敗：${e.message}（全市場資料每個交易日 17:30 後更新；網路不穩請稍後再試）</div>`;
