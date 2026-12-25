@@ -14,7 +14,7 @@
 <script>
 // 版本號：每次改前端跟 sw.js 的 CACHE 一起 +1。所有 js/css 網址都帶這個版本，
 // 剛部署完 CDN 還沒全部換新時，才不會載到「新舊混在一起」的檔案（2026-10-13 發生過：新 radar.js 配舊 app.js → 載入失敗）。
-window.APP_V = '147';
+window.APP_V = '148';
 document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 </script>
 </head>
@@ -111,7 +111,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 
     <div class="tab-content">
       <div class="tab-pane active" id="pane-rt">
-        <div class="chart-container" id="chart-rt" style="height:250px"></div>
+        <div id="co-entry"></div><div class="chart-container" id="chart-rt" style="height:250px"></div>
         <p class="hint pad" id="rt-note"></p>
         <div class="rt-stats" id="rt-stats"></div>
         <div id="rt-book"></div>
@@ -574,7 +574,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js"></script>
 <script>
 // 載入順序有意義（共用全域）；新增 js 檔加在這個清單裡
-['icons', 'api', 'backend', 'indicators', 'kpattern', 'charts', 'kladj', 'app', 'tab-chips', 'tab-fundamental', 'divtab', 'sdog', 'import', 'portfolio', 'radar', 'market', 'taiex', 'mgratio', 'temp', 'etf', 'etfhold', 'tpcard', 'global', 'screener', 'news', 'notice', 'chipturn', 'sigstats', 'intramove', 'chipsum', 'wlextra', 'wltrend','panic', 'insight', 'peer', 'report', 'xiaoge', 'finnews', 'sectorquad', 'heatmap', 'homelist', 'mktcard', 'dtcard', 'backnav', 'guide', 'navbar', 'navback']
+['icons', 'api', 'backend', 'indicators', 'kpattern', 'charts', 'kladj', 'app', 'tab-chips', 'tab-fundamental', 'divtab', 'sdog', 'import', 'portfolio', 'radar', 'market', 'taiex', 'mgratio', 'temp', 'etf', 'etfhold', 'tpcard', 'global', 'screener', 'news', 'notice', 'chipturn', 'sigstats', 'intramove', 'chipsum', 'wlextra', 'wltrend','panic', 'insight', 'peer', 'report', 'xiaoge', 'finnews', 'sectorquad', 'heatmap', 'homelist', 'mktcard', 'dtcard', 'backnav', 'company', 'guide', 'navbar', 'navback']
   .forEach(n => document.write('<script src="js/' + n + '.js?v=' + APP_V + '"><\/script>'));
 </script>
 <script>
