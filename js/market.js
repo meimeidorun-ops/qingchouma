@@ -47,6 +47,11 @@ const Mk = {
     if (!d._map) d._map = new Map(d.rows.map(r => [r[0], { id: r[0], name: r[1], close: r[2], pct: r[3], vol: r[4], money: r[5], pct5: r[6], pct20: r[7], mkt: r[8], money20: r[9] }]));
     return d._map;
   },
+  // 近 45 個交易日內減資／分割過：回傳 [恢復買賣日, 價格倍率, 股數倍率]（day.json 的 cap；要先載入過 day）
+  capOf(id) { const c = Mk.cache.day; return (c && c.data.cap && c.data.cap[id]) || null; },
+  // from 那天的張數要 × 多少才能跟現在比（減資後同樣的錢張數變少：競國融資看起來少 11%，其實多 26%）
+  capDay(id, date) { const c = Mk.capOf(id); return c && date === c[0] ? c[2] : 1; },  // 那天剛好是恢復買賣日 → 前一天的張數要換算
+  capSh(id, from) { const c = Mk.capOf(id); return c && from < c[0] ? c[2] : 1; },
   // 盤中即時：成交值前 700 檔（＋自選）直接問鉅亨，一次 50 檔平行抓，約 0.5 秒。20 秒內重複用。
   liveAt: 0, liveData: null,
   async live() {
@@ -403,9 +408,9 @@ async function openRank() {
       const L = d.days.length, back = Math.min(Rank.n, L - 1), sgn = Rank.dir === 'sell' ? -1 : 1;
       for (const id in d.s) {
         if (!base(id) || !day.has(id)) continue;
-        const a = d.s[id][0], now = a[L - 1], was = a[L - 1 - back];
+        const a = d.s[id][0], now = a[L - 1], was = a[L - 1 - back] * Mk.capSh(id, d.days[L - 1 - back]);
         if (was < 500 || (now - was) * sgn <= 0) continue;  // 融資餘額不到 500 張的不排
-        rows.push({ id, v: (now - was) / was * 100, lots: now - was, bal: now });
+        rows.push({ id, v: (now - was) / was * 100, lots: Math.round(now - was), bal: now });
       }
       rows.sort((a, b) => (b.v - a.v) * sgn);
       rows = rows.map(r => ({ id: r.id, name: day.get(r.id).name, px: px.get(r.id) || day.get(r.id), cls: sgn > 0 ? 'up' : 'down', main: pctFmt(r.v, 1),
@@ -428,7 +433,7 @@ async function openRank() {
           rows.push({ id, name: day.get(id).name, px: p, v, cls: r >= 50 ? 'up' : 'flat', main: `當沖 ${r}%`,
             sub: `20 日平均 ${avg == null ? '—' : avg.toFixed(1)}%｜成交 ${numFmt(day.get(id).money / 100, 1)} 億` });
         } else {
-          const b = s[1], b0 = b[L - 1], b5 = b[L - 6];
+          const b = s[1], b0 = b[L - 1], b5 = b[L - 6] == null ? null : Math.round(b[L - 6] * Mk.capSh(id, d.days[L - 6]));
           if (Rank.sblk === 'sell') {
             const x = s[2][L - 1];
             if (!x) continue;
@@ -723,7 +728,7 @@ async function mkAutoRefresh(resume) {
     if (name === 'margin' && mkActive('#pane-margin')) loadMargin();
   }
   // 分點：券商頁面傍晚才更新，停在這頁超過 20 分鐘就重抓一次
-  if (mkActive('#screen-detail') && currentStock && mkActive('#pane-branch') && Date.now() - (mkTabAt.branch || 0) > 12e5) { mkTabAt.branch = Date.now(); loadBranch(); }
+  if (mkActive('#screen-detail') && currentStock && mkActive('#pane-branch') && Date.now() - (mkTabAt.branch || 0) > 12e5) { mkTabAt.branch = Date.now(); loadBranch(true); }
 }
 setInterval(() => mkAutoRefresh(false), 20000);
 (() => {

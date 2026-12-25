@@ -14,7 +14,7 @@
 <script>
 // 版本號：每次改前端跟 sw.js 的 CACHE 一起 +1。所有 js/css 網址都帶這個版本，
 // 剛部署完 CDN 還沒全部換新時，才不會載到「新舊混在一起」的檔案（2026-10-13 發生過：新 radar.js 配舊 app.js → 載入失敗）。
-window.APP_V = '145';
+window.APP_V = '146';
 document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 </script>
 </head>
@@ -68,11 +68,13 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
     <div class="detail-header">
       <div class="dh-left"><button class="back-btn" id="btn-back" aria-label="返回">‹</button></div>
       <div class="dh-center">
-        <button class="nav-btn" id="btn-prev" aria-label="上一檔">◀</button>
         <div class="detail-title">
-          <div class="dt-name" id="dt-name">—</div>
-          <div class="dt-code" id="dt-code">—</div>
+          <div class="dt-line"><div class="dt-name" id="dt-name">—</div><span class="dt-sc" id="dt-sc"></span></div>
+          <div class="dt-line"><div class="dt-code" id="dt-code">—</div><span class="dt-tags" id="dt-tags"></span></div>
         </div>
+      </div>
+      <div class="dh-nav" id="dh-nav">
+        <button class="nav-btn" id="btn-prev" aria-label="上一檔">◀</button>
         <button class="nav-btn" id="btn-next" aria-label="下一檔">▶</button>
       </div>
       <div class="dh-right">
@@ -96,8 +98,8 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
       <button class="tab-btn active" data-tab="rt">即時</button>
       <button class="tab-btn" data-tab="etf" hidden>ETF</button>
       <button class="tab-btn" data-tab="kline">K 線</button>
-      <button class="tab-btn" data-tab="inst">法人買賣超</button>
-      <button class="tab-btn" data-tab="margin">融資融券</button>
+      <button class="tab-btn" data-tab="inst">法人</button>
+      <button class="tab-btn" data-tab="margin">資券</button>
       <button class="tab-btn" data-tab="branch">分點</button>
       <button class="tab-btn" data-tab="holders">大戶</button>
       <button class="tab-btn" data-tab="revenue">營收</button>
@@ -109,10 +111,10 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 
     <div class="tab-content">
       <div class="tab-pane active" id="pane-rt">
+        <div class="chart-container" id="chart-rt" style="height:250px"></div>
+        <p class="hint pad" id="rt-note"></p>
         <div class="rt-stats" id="rt-stats"></div>
         <div id="rt-book"></div>
-        <div class="chart-container" id="chart-rt" style="height:340px"></div>
-        <p class="hint" id="rt-note" style="padding:8px 16px 8px"></p>
         <div id="rt-chips"></div>
       </div>
 
@@ -127,7 +129,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 
       <div class="tab-pane" id="pane-kline">
         <!-- 2026-11-26：週期＋區間同一排、圖層＋指標同一排（左右滑），圖表往上移 -->
-        <div class="range-bar kl-row">
+        <div class="two-seg kl-top">
           <div class="kl-seg" id="kline-interval">
             <button class="range-btn active" data-interval="1d">日K</button>
             <button class="range-btn" data-interval="1w">週K</button>
@@ -137,7 +139,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
           </div>
           <div class="kl-seg" id="kline-range">
             <button class="range-btn" data-range="92">3月</button>
-            <button class="range-btn active" data-range="180">半年</button>
+            <button class="range-btn" data-range="180">半年</button>
             <button class="range-btn" data-range="365">1年</button>
             <button class="range-btn" data-range="730">2年</button>
           </div>
@@ -145,120 +147,126 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
         <!-- 2026-12-17（許願池「可以改成這樣」，仿籌碼K線）：圖上方只留週期列＋兩行資訊；疊圖／指標列、圖例搬到圖下面 -->
         <div class="kl-info" id="kl-info"></div>
         <div class="chart-container tall" id="chart-kline"></div>
-        <div class="range-bar kl-row kl-bottom" id="kline-layers">
-          <button class="range-btn" id="kl-adj-btn">還原權息</button>
-          <span class="kl-lbl">疊圖</span>
-          <button class="range-btn active" data-layer="inst">法人</button>
-          <button class="range-btn" data-layer="main">主力</button>
-          <button class="range-btn" data-layer="pat">型態</button>
-          <button class="range-btn" data-layer="margin">融資</button>
-          <button class="range-btn" data-layer="hold">大戶</button>
-          <button class="range-btn kl-ma-btn" id="kl-ma-btn">均線 ⚙</button>
-          <button class="range-btn" data-layer="bband">布林</button>
-          <span class="kl-lbl">指標</span>
-          <button class="range-btn active" data-indicator="">無</button>
-          <button class="range-btn" data-indicator="kd">KD</button>
-          <button class="range-btn" data-indicator="macd">MACD</button>
-          <button class="range-btn" data-indicator="rsi">RSI</button>
+        <!-- 2026-12-25（v146）：兩排全部看得到，不用左右滑。上排＝要疊什麼（可複選）、下排＝指標（單選）＋還原權息 -->
+        <div class="kl-bottom" id="kline-layers">
+          <div class="kl-r">
+            <button class="range-btn active" data-layer="inst">法人</button>
+            <button class="range-btn" data-layer="main">主力</button>
+            <button class="range-btn" data-layer="margin">融資</button>
+            <button class="range-btn" data-layer="hold">大戶</button>
+            <button class="range-btn" data-layer="pat">型態</button>
+            <button class="range-btn" data-layer="bband">布林</button>
+            <button class="range-btn" id="kl-ma-btn">均線</button>
+          </div>
+          <div class="kl-r">
+            <div class="kl-seg kl-ind">
+              <button class="range-btn active" data-indicator="">無</button>
+              <button class="range-btn" data-indicator="kd">KD</button>
+              <button class="range-btn" data-indicator="macd">MACD</button>
+              <button class="range-btn" data-indicator="rsi">RSI</button>
+            </div>
+            <button class="range-btn" id="kl-adj-btn">還原權息</button>
+          </div>
         </div>
         <div class="legend-row kl-legend" id="kl-legend"></div>
         <div id="kl-vp"></div>
       </div>
 
       <div class="tab-pane" id="pane-inst">
-        <div class="range-bar" id="inst-range">
-          <button class="range-btn" data-range="30">1個月</button>
-          <button class="range-btn active" data-range="90">3個月</button>
-          <button class="range-btn" data-range="180">6個月</button>
+        <!-- 2026-12-25（v146）：四格＝答案（近 5 日、連買幾天），也是下面那張圖的切換 -->
+        <div class="ans-t who-t">近 5 日買賣超（張）<span id="inst-when"></span></div>
+        <div class="who" id="inst-who">
+          <button class="active" data-who="all"></button>
+          <button data-who="f"></button>
+          <button data-who="t"></button>
+          <button data-who="d"></button>
         </div>
-        <div class="range-bar" id="inst-unit" style="padding-top:0">
-          <button class="range-btn active" data-unit="1000">張數</button>
-          <button class="range-btn" data-unit="1">股數</button>
-        </div>
-        <div class="range-bar" id="inst-who" style="padding-top:0">
-          <button class="range-btn active" data-who="all">合計</button>
-          <button class="range-btn" data-who="f">外資</button>
-          <button class="range-btn" data-who="t">投信</button>
-          <button class="range-btn" data-who="d">自營商</button>
-        </div>
-        <div class="legend-row">
-          <span><span class="dot" style="background:var(--up)"></span>單日<span class="inst-who-nm">合計</span>買超</span>
-          <span><span class="dot" style="background:var(--down)"></span>單日<span class="inst-who-nm">合計</span>賣超</span>
-          <span><span class="dot" style="background:#f2c744"></span>累計買賣超(右軸)</span>
+        <div class="two-seg">
+          <div class="kl-seg" id="inst-range">
+            <button class="range-btn" data-range="30">1月</button>
+            <button class="range-btn active" data-range="90">3月</button>
+            <button class="range-btn" data-range="180">半年</button>
+          </div>
         </div>
         <div class="chart-container" id="chart-inst"></div>
-        <div class="section-label" id="inst-table-label">近期明細（張）</div>
+        <div class="if-data">
+        <div class="section-label">每天買賣超 <small>張</small></div>
         <div class="table-wrap">
           <table class="data-table compact" id="table-inst">
-            <thead><tr><th>日期</th><th>外資</th><th>投信</th><th>自營<small>(含避險)</small></th><th>合計</th></tr></thead>
+            <thead><tr><th>日期</th><th>外資</th><th>投信</th><th>自營</th><th>合計</th></tr></thead>
             <tbody></tbody>
           </table>
+        </div>
+        <p class="hint pad">買超＝當天買進比賣出多，賣超相反。自營含避險。收盤後約 17:30 更新。</p>
         </div>
       </div>
 
       <div class="tab-pane" id="pane-margin">
-        <div class="range-bar" id="margin-range">
-          <button class="range-btn" data-range="60">3個月</button>
-          <button class="range-btn active" data-range="180">6個月</button>
-          <button class="range-btn" data-range="365">1年</button>
-        </div>
-        <div class="legend-row">
-          <span><span class="dot" style="background:var(--up)"></span>融資餘額（右軸）</span>
-          <span><span class="dot" style="background:var(--down)"></span>融券餘額（左軸）</span>
-          <span><span class="dot" style="background:#c9d1d9"></span>股價</span>
+        <div id="margin-ans"></div>
+        <div class="two-seg">
+          <div class="kl-seg" id="margin-range">
+            <button class="range-btn" data-range="60">3月</button>
+            <button class="range-btn active" data-range="180">半年</button>
+            <button class="range-btn" data-range="365">1年</button>
+          </div>
         </div>
         <div class="chart-container" id="chart-margin"></div>
-        <div class="section-label">近期明細（張）</div>
+        <div class="if-data">
+        <div class="section-label">每天融資融券 <small>張</small></div>
         <div class="table-wrap">
           <table class="data-table compact" id="table-margin">
-            <thead><tr><th>日期</th><th>資增減</th><th>融資餘額</th><th>券增減</th><th>融券餘額</th><th>券資比</th></tr></thead>
+            <thead><tr><th>日期</th><th>融資</th><th>增減</th><th>融券</th><th>增減</th><th>券資比</th></tr></thead>
             <tbody></tbody>
           </table>
+        </div>
+        <p class="hint pad">融資＝借錢買的張數；融券＝借股票先賣的張數。券資比＝融券 ÷ 融資。約 21:40 更新。</p>
         </div>
         <div id="dt-sbl"></div>
       </div>
 
       <div class="tab-pane" id="pane-branch">
-        <div class="range-bar" id="branch-mode">
-          <button class="range-btn active" data-mode="stock">股票分點</button>
-          <button class="range-btn" data-mode="warrant">權證分點</button>
+        <div class="two-seg">
+          <div class="kl-seg" id="branch-mode">
+            <button class="range-btn active" data-mode="stock">股票</button>
+            <button class="range-btn" data-mode="warrant">權證</button>
+          </div>
+          <div class="kl-seg" id="branch-range">
+            <button class="range-btn active" data-period="1">1日</button>
+            <button class="range-btn" data-period="2">5日</button>
+            <button class="range-btn" data-period="3">10日</button>
+            <button class="range-btn" data-period="4">20日</button>
+          </div>
         </div>
-        <div class="range-bar" id="branch-range">
-          <button class="range-btn active" data-period="1">近1日</button>
-          <button class="range-btn" data-period="2">近5日</button>
-          <button class="range-btn" data-period="3">近10日</button>
-          <button class="range-btn" data-period="4">近20日</button>
-        </div>
-        <div class="branch-summary" id="branch-summary"></div>
+        <div id="branch-summary"></div>
         <div id="branch-body"></div>
-        <div class="branch-note" id="branch-note">資料來源：券商公開「主力進出」頁（買超／賣超前 15 名分點，單位：張）。盤後約傍晚更新。</div>
+        <div id="branch-note"></div>
       </div>
 
       <div class="tab-pane" id="pane-revenue">
-        <div class="legend-row">
-          <span><span class="dot" style="background:#7aa2f7"></span>單月營收</span>
-          <span><span class="dot" style="background:#f2c744"></span>年增率（右軸）</span>
-        </div>
+        <div id="rev-ans"></div>
         <div class="chart-container" id="chart-revenue"></div>
-        <div class="section-label">近期明細（千元）</div>
+        <div class="if-data">
+        <div class="section-label">每月營收</div>
         <div class="table-wrap">
           <table class="data-table compact" id="table-revenue">
-            <thead><tr><th>月份</th><th>營收</th><th>月增%</th><th>年增%</th></tr></thead>
+            <thead><tr><th>月份</th><th>營收</th><th>比上個月</th><th>比去年同月</th></tr></thead>
             <tbody></tbody>
           </table>
+        </div>
+        <p class="hint pad" id="rev-note" hidden></p>
         </div>
         <div id="peer-box"></div>
       </div>
 
       <div class="tab-pane" id="pane-profit">
+        <div id="prof-ans"></div>
         <div id="pe-now"></div>
-        <div class="legend-row">
-          <span><span class="dot" style="background:var(--up)"></span>EPS（元／季）</span>
-        </div>
+        <div id="tgp-slot"></div>
+        <div class="section-label"><span><span class="q-nm">每季</span> EPS</span> <small>元</small></div>
         <div class="chart-container" id="chart-profit"></div>
 
         <div class="owner-only">
-        <div class="section-label">預估EPS（自行輸入）</div>
+        <div class="section-label">預估 EPS <small>自己填，單位是元</small></div>
         <div class="eps-edit-row">
           <div class="eps-field">
             <label id="eps-y1-label">2026</label>
@@ -274,63 +282,50 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
         <p class="hint" id="eps-status"></p>
         </div>
 
-        <div class="section-label">近期財報（億元）</div>
+        <div class="if-data">
+        <div class="section-label"><span><span class="q-nm">每季</span>財報</span> <small>億元</small></div>
         <div class="table-wrap">
           <table class="data-table compact" id="table-profit">
-            <thead><tr><th>季度</th><th>營收</th><th>毛利</th><th>毛利率</th><th>稅後淨利</th><th>EPS</th><th>累計EPS</th></tr></thead>
+            <thead><tr><th>期間</th><th>營收</th><th>毛利</th><th>毛利率</th><th>淨利</th><th>EPS</th><th>累計</th></tr></thead>
             <tbody></tbody>
           </table>
+        </div>
+        <p class="hint pad" id="profit-note" hidden></p>
         </div>
         <div id="div-profit"></div>
       </div>
 
       <div class="tab-pane" id="pane-div">
+        <div id="div-ans"></div>
         <div id="div-next"></div>
-        <div id="div-fill"></div>
         <div id="div-tab"></div>
+        <div id="div-fill"></div>
       </div>
 
       <div class="tab-pane" id="pane-holders">
         <div id="holders-quick"></div>
-        <div class="hold-row">
-          <span class="hold-label big">大戶持股&gt;</span>
-          <div class="hold-opts" id="hold-big">
-            <button class="range-btn" data-v="100">100</button>
-            <button class="range-btn" data-v="200">200</button>
-            <button class="range-btn active" data-v="400">400</button>
-            <button class="range-btn" data-v="600">600</button>
-            <button class="range-btn" data-v="800">800</button>
-            <span class="hold-unit">張</span>
+        <div class="two-seg hold-bar">
+          <label class="sel-chip" style="--c:#FFD166"><i></i><b></b><select id="hold-big" aria-label="持股超過幾張算大戶">
+            <option value="100">100 張以上</option><option value="200">200 張以上</option><option value="400">400 張以上</option><option value="600">600 張以上</option><option value="800">800 張以上</option><option value="1000">1000 張以上</option></select></label>
+          <label class="sel-chip" style="--c:#7AA2F7"><i></i><b></b><select id="hold-retail" aria-label="持股低於幾張算散戶">
+            <option value="10">10 張以下</option><option value="50">50 張以下</option><option value="100">100 張以下</option><option value="200">200 張以下</option><option value="400">400 張以下</option></select></label>
+          <div class="kl-seg" id="hold-mode">
+            <button class="range-btn active" data-mode="pct">比例</button>
+            <button class="range-btn" data-mode="ppl">人數</button>
           </div>
-        </div>
-        <div class="hold-row">
-          <span class="hold-label retail">散戶持股&lt;</span>
-          <div class="hold-opts" id="hold-retail">
-            <button class="range-btn" data-v="50">50</button>
-            <button class="range-btn" data-v="100">100</button>
-            <button class="range-btn" data-v="200">200</button>
-            <button class="range-btn active" data-v="400">400</button>
-            <span class="hold-unit">張</span>
-          </div>
-        </div>
-        <div class="range-bar" id="hold-mode" style="padding-top:0">
-          <button class="range-btn active" data-mode="pct">張數比例</button>
-          <button class="range-btn" data-mode="ppl">持股人數</button>
-        </div>
-        <div class="legend-row">
-          <span><span class="dot" style="background:var(--up)"></span>大戶（右軸）</span>
-          <span><span class="dot" style="background:var(--down)"></span>散戶（左軸）</span>
-          <span><span class="dot" style="background:#c9d1d9"></span>股價</span>
         </div>
         <div class="chart-container" id="chart-holders"></div>
-        <div class="section-label" id="hold-table-label">近期明細（週）</div>
+        <p class="hint pad" id="hold-note" hidden></p>
+        <div class="if-data">
+        <div class="section-label" id="hold-table-label">每週變化</div>
         <div class="table-wrap">
           <table class="data-table compact" id="table-holders">
             <thead></thead>
             <tbody></tbody>
           </table>
         </div>
-        <p class="hint" style="padding:0 16px 24px">資料來源：集保結算所股權分散表（每週更新）。大戶＝持股超過所選張數的合計比例，散戶＝持股低於所選張數。</p>
+        <p class="hint pad">比例＝這些人手上的股票，占全部股票的百分之幾。資料：集保結算所，每週更新一次。</p>
+        </div>
       </div>
     </div>
   </section>
@@ -498,11 +493,6 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
       </div>
 
       <div class="section-label">融資融券</div>
-      <div class="legend-row">
-        <span><span class="dot" style="background:var(--up)"></span>融資餘額（億，右軸）</span>
-        <span><span class="dot" style="background:var(--down)"></span>融券餘額（張，左軸）</span>
-        <span><span class="dot" style="background:#c9d1d9"></span>指數</span>
-      </div>
       <div class="chart-container" id="ix-margin-chart"></div>
       <div class="table-wrap">
         <table class="data-table compact" id="ix-margin-table">

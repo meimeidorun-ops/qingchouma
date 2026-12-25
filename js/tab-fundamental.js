@@ -5,114 +5,144 @@ async function loadRevenue() {
   const container = $('#chart-revenue');
   const stock = currentStock, tk = tabTicket('revenue');
   $('#table-revenue tbody').innerHTML = '';  // 換股後別留著上一檔的數字
+  paneEmpty('revenue', true);
+  $('#rev-ans').innerHTML = ansWait('月營收');
   container.innerHTML = '<div class="loading">載入中…</div>';
   try {
-    const rows = await Api.monthRevenue(stock.stock_id, 36);
+    const [rows, val] = await Promise.all([Api.monthRevenue(stock.stock_id, 36), Promise.race([Mk.load('val').catch(() => null), new Promise(r => setTimeout(() => r(null), 1500))])]);
     if (!tabLive('revenue', tk, stock)) return;
-    if (!rows.length) { container.innerHTML = '<div class="error-msg">查無資料</div>'; return; }
-    charts.revenue = renderRevenue(container, rows);
+    if (!rows.length) { $('#rev-ans').innerHTML = ''; container.innerHTML = `<div class="error-msg plain">${noDataText(stock, '每月營收')}</div>`; return; }
+    paneEmpty('revenue', false);
 
     const sorted = [...rows].sort((a, b) => (b.revenue_year * 100 + b.revenue_month) - (a.revenue_year * 100 + a.revenue_month));
     const byKey = new Map(rows.map(r => [`${r.revenue_year}-${r.revenue_month}`, r.revenue]));
-    const tbody = $('#table-revenue tbody');
-    tbody.innerHTML = sorted.slice(0, 24).map(r => {
-      const prev = byKey.get(`${r.revenue_year - 1}-${r.revenue_month}`);
-      const yoy = prev ? ((r.revenue - prev) / prev) * 100 : null;
-      const prevM = r.revenue_month === 1
-        ? byKey.get(`${r.revenue_year - 1}-12`)
-        : byKey.get(`${r.revenue_year}-${r.revenue_month - 1}`);
-      const mom = prevM ? ((r.revenue - prevM) / prevM) * 100 : null;
+    const yoyOf = r => revYoy(r.revenue, byKey.get(`${r.revenue_year - 1}-${r.revenue_month}`));
+    const momOf = r => revYoy(r.revenue, r.revenue_month === 1 ? byKey.get(`${r.revenue_year - 1}-12`) : byKey.get(`${r.revenue_year}-${r.revenue_month - 1}`));
+    const pc = v => `<b class="${signClass(v)}">${pctFmt(v, 1)}</b>`;
+
+    // 答案：最新一個月多少、年增；月增、今年累計、創多久新高
+    const L = sorted[0], yoy = yoyOf(L), mom = momOf(L);
+    let a = 0, b = 0, ok = true;
+    for (let m = 1; m <= L.revenue_month; m++) { const x = byKey.get(`${L.revenue_year}-${m}`), y = byKey.get(`${L.revenue_year - 1}-${m}`); if (x == null || y == null) ok = false; else { a += x; b += y; } }
+    const ytd = ok ? revYoy(a, b) : null;
+    let n = 1; while (n < sorted.length && L.revenue > sorted[n].revenue) n++;
+    const V = val && val.s[stock.stock_id], same = V && (V[9] || val.revYm) === `${L.revenue_year}-${String(L.revenue_month).padStart(2, '0')}`, hi = same && V[7] ? V[7] : n;
+    const high = L.revenue <= 0 ? '' : hi >= 120 ? '創歷史新高' : hi >= 24 ? `創 ${Math.floor(hi / 12)} 年新高` : hi >= 12 ? '創一年新高' : '';
+    const sub = [mom != null ? `月增 ${pc(mom)}` : '', ytd != null && L.revenue_month > 1 ? `今年累計年增 ${pc(ytd)}` : ''].filter(Boolean).join('　');
+    $('#rev-ans').innerHTML = ansHtml(`${L.revenue_year === new Date().getFullYear() ? '' : L.revenue_year + ' 年 '}${L.revenue_month} 月營收`, sdogLink(stock),
+      `${fmtMoney(L.revenue)}${yoy != null ? `<small class="${signClass(yoy)}">年增 ${pctFmt(yoy, 1)}</small>` : ''}`, sub || '&nbsp;', high ? `<b>${high}</b>` : '&nbsp;');
+    if (!high) $('#rev-ans .ans').lastElementChild.remove();
+    charts.revenue = renderRevenue(container, rows);
+
+    $('#table-revenue tbody').innerHTML = sorted.slice(0, 24).map(r => {
+      const y = yoyOf(r), m = momOf(r);
       return `<tr>
         <td>${r.revenue_year}/${String(r.revenue_month).padStart(2, '0')}</td>
-        <td>${numFmt(r.revenue / 1000)}</td>
-        <td class="${mom != null ? signClass(mom) : 'flat'}">${mom != null ? pctFmt(mom) : '—'}</td>
-        <td class="${yoy != null ? signClass(yoy) : 'flat'}">${yoy != null ? pctFmt(yoy) : '—'}</td>
+        <td>${fmtMoney(r.revenue)}</td>
+        <td class="${m != null ? signClass(m) : 'flat'}">${pctFmt(m, 1)}</td>
+        <td class="${y != null ? signClass(y) : 'flat'}">${pctFmt(y, 1)}</td>
       </tr>`;
     }).join('');
+    foldTable($('#table-revenue'), '個月');
+    const neg = rows.some(r => r.revenue < 0);
+    $('#rev-note').hidden = !neg;
+    if (neg) $('#rev-note').textContent = '證券、金控的營收包含投資賺賠，賠錢的月份會是負的；去年同月是負的，就不算年增。';
   } catch (e) {
-    if (tabLive('revenue', tk, stock)) container.innerHTML = `<div class="error-msg can-retry">載入失敗：${errText(e)}</div>`;
+    if (!tabLive('revenue', tk, stock)) return;
+    $('#rev-ans').innerHTML = '';
+    container.innerHTML = `<div class="error-msg can-retry">載入失敗：${errText(e)}</div>`;
   }
 }
 
 // ---- 獲利 ----
-// 歷年股利（2026-11-21）：FinMind TaiwanStockDividend（手機快取 7 天），獲利頁籤與 ETF 頁籤下方都有
-async function loadDividends(stock, boxSel, tabKey, tk) {
-  const box = $(boxSel);
-  if (!box) return;
-  box.innerHTML = '<div class="section-label">歷年股利</div><div class="loading" style="padding:10px">載入中…</div>';
-  try {
-    const start = `${new Date().getFullYear() - 8}-01-01`;
-    let rows, fromMk = false;
-    try {
-      rows = await finmindGet('TaiwanStockDividend', { data_id: stock.stock_id, start_date: start }, { ttlMs: 7 * 86400e3 });
-    } catch (fmErr) {
-      // FinMind 失敗（額度、授權碼、逾時）→ 改用電腦做好的除權息紀錄（mk/f，只有權息合計，當作現金股利顯示）
-      console.warn('dividend FinMind failed, using mk/f', fmErr);
-      let x = null;
-      try { x = typeof mkShard === 'function' ? await mkShard(stock.stock_id) : null; } catch (e) { /* 備援也抓不到 */ }
-      if (!x) throw fmErr;
-      fromMk = true;
-      rows = (x.d || []).map(([date, v]) => ({ year: String(date).slice(0, 4), CashEarningsDistribution: v, CashExDividendTradingDate: String(date) }));
-    }
-    if (!tabLive(tabKey, tk, stock)) return;
-    const num = v => Number(v) || 0;
-    const list = (rows || []).map(r => ({
-      period: String(r.year || '').trim(),
-      cash: num(r.CashEarningsDistribution) + num(r.CashStatutorySurplus),
-      stock: num(r.StockEarningsDistribution) + num(r.StockStatutorySurplus),
-      exDate: r.CashExDividendTradingDate || r.StockExDividendTradingDate || '',
-      sExDate: r.StockExDividendTradingDate || r.CashExDividendTradingDate || '',
-      payDate: r.CashDividendPaymentDate || '',
-    })).filter(r => r.cash || r.stock).sort((a, b) => (a.exDate || a.period) < (b.exDate || b.period) ? 1 : -1);
-    if (!list.length) { box.innerHTML = '<div class="section-label">歷年股利</div><div class="empty-hint" style="padding:12px">查無配息紀錄</div>'; return; }
-    // 依年度（除息日的年份）加總，算「近一年配息」與用目前股價的殖利率
-    const byYear = new Map();
-    for (const r of list) { const y = (r.exDate || '').slice(0, 4) || r.period; const v = byYear.get(y) || { cash: 0, stock: 0, n: 0 }; v.cash += r.cash; v.stock += r.stock; v.n++; byYear.set(y, v); }
-    const priceTxt = ($('#dq-price') || {}).textContent || '';
-    const price = parseFloat(priceTxt.replace(/,/g, ''));
-    const lastYear = new Date(Date.now() - 365 * 86400e3).toISOString().slice(0, 10);
-    const ttm = list.filter(r => r.exDate && r.exDate >= lastYear).reduce((a, r) => a + r.cash, 0);
-    // 含股票股利（2026-12-06）：股票股利 1 元＝每股配 0.1 股，以目前股價換算＝股價×股利÷10 → 殖利率另加「股票股利÷10」（假設填權）
-    const ttmStock = fromMk ? 0 : list.filter(r => r.sExDate && r.sExDate >= lastYear).reduce((a, r) => a + r.stock, 0);
-    const totYield = price > 0 && ttmStock > 0 ? ttm / price * 100 + ttmStock * 10 : null;
-    const years = [...byYear.entries()].sort((a, b) => a[0] < b[0] ? 1 : -1).slice(0, 8);
-    box.innerHTML = `<div class="section-label">歷年股利</div>
-      <div class="branch-summary"><span>近一年現金股利 <b>${numFmt(ttm, 2)}</b> 元</span>${price > 0 && ttm ? `<span>以目前股價殖利率 <b>${(ttm / price * 100).toFixed(2)}%</b></span>` : ''}${totYield != null ? `<span>含股票股利 <b>${totYield.toFixed(2)}%</b></span>` : ''}
-        <span>連續配息 <b>${(() => { let n = 0; const ys = [...byYear.keys()].filter(y => /^\d{4}$/.test(y)).sort().reverse(); for (let i = 0; i < ys.length; i++) { if (byYear.get(ys[i]).cash > 0 && (i === 0 || Number(ys[i - 1]) - Number(ys[i]) === 1)) n++; else break; } return n; })()}</b> 年</span></div>
-      <div class="table-wrap"><table class="data-table compact"><thead><tr><th>年度（除息年）</th><th>現金股利</th><th>股票股利</th><th>次數</th></tr></thead><tbody>
-        ${years.map(([y, v]) => `<tr><td>${y}</td><td>${numFmt(v.cash, 2)}</td><td>${v.stock ? numFmt(v.stock, 2) : '—'}</td><td>${v.n}</td></tr>`).join('')}
-      </tbody></table></div>
-      <details class="mh-more"><summary>每次配息明細</summary><div class="table-wrap"><table class="data-table compact"><thead><tr><th>期別</th><th>除息日</th><th>現金</th><th>股票</th><th>發放日</th></tr></thead><tbody>
-        ${list.slice(0, 24).map(r => `<tr><td>${r.period}</td><td>${r.exDate ? r.exDate.slice(2) : '—'}</td><td>${r.cash ? numFmt(r.cash, 3) : '—'}</td><td>${r.stock ? numFmt(r.stock, 2) : '—'}</td><td>${r.payDate ? r.payDate.slice(2) : '—'}</td></tr>`).join('')}
-      </tbody></table></div></details>
-      <p class="hint" style="padding:2px 16px 14px">${fromMk ? '資料：電腦每天整理的除權息紀錄（FinMind 暫時連不上，現金、股票股利合在一起顯示）。' : '資料：FinMind（公開資訊觀測站）。股票股利單位為元（每股面額 10 元，1 元＝配 100 股／張）。'}${totYield != null ? `<br>含股票股利＝現金殖利率＋近一年股票股利 ${numFmt(ttmStock, 2)} 元÷10（每股配 ${numFmt(ttmStock / 10, 3)} 股，以目前股價約值 ${numFmt(ttmStock / 10 * price, 2)} 元）。除權當天股價會往下調，要填權才真的賺到。` : ''}</p>`;
-    return list;  // 股利頁籤（divtab.js）拿來算填息
-  } catch (e) {
-    console.warn('loadDividends failed', e);
-    if (tabLive(tabKey, tk, stock)) {
-      box.innerHTML = `<div class="section-label">歷年股利</div><div class="error-msg can-retry">載入失敗：${errText(e)}<br><button type="button" class="btn-small div-retry" style="margin-top:8px;min-height:36px;padding:0 14px">重試</button></div>`;
-      const b = box.querySelector('.div-retry');
-      if (b) b.onclick = () => { if (tabKey === 'div' && typeof loadDivTab === 'function') loadDivTab(); else loadDividends(stock, boxSel, tabKey, tabTicket(tabKey)); };
-    }
+// 歷年股利（2026-11-21）：FinMind TaiwanStockDividend（手機快取 7 天），「股利」頁籤用（divtab.js）
+// 2026-12-25（v146）：①還沒除息的不算進「近一年」；②股票分割、面額變更、減資、一次配股 5 元以上（等於股票變多好幾成）
+//   → 之前的股利除以倍數，換算成「現在的一股」，才能跟現在的股價比（原本緯穎殖利率算成 8%、國巨填息永遠填不了）。
+const DIV_BIG = 5;
+async function divShareEvents(id, list) {
+  const ev = list.filter(r => r.stock >= DIV_BIG && r.sExDate).map(r => ({ date: r.sExDate, m: 1 + r.stock / 10 }));
+  if (typeof klAdjEvents === 'function') {
+    try { const k = await klAdjEvents(id); for (const e of k.ev) if ((e.k === 'split' || e.k === 'red') && e.vf > 0 && Math.abs(e.vf - 1) > 0.001) ev.push({ date: e.date, m: e.vf }); } catch (e) { /* 查不到就當作沒有 */ }
   }
+  const today = twDateStr();
+  return ev.filter(e => e.date <= today).sort((a, b) => a.date < b.date ? -1 : 1);
+}
+// date 當天（含）之後，1 股變成幾股
+const divMul = (ev, date, to) => ev.reduce((m, e) => e.date >= date && (!to || e.date <= to) ? m * e.m : m, 1);
+
+async function divLoad(stock) {
+  const start = `${new Date().getFullYear() - 8}-01-01`;
+  let rows, fromMk = false;
+  try {
+    rows = await finmindGet('TaiwanStockDividend', { data_id: stock.stock_id, start_date: start }, { ttlMs: 7 * 86400e3 });
+  } catch (fmErr) {
+    // FinMind 失敗（額度、授權碼、逾時）→ 改用電腦做好的除權息紀錄（mk/f）。只配股票的那次（dk＝權）沒有現金，不能當成現金股利
+    console.warn('dividend FinMind failed, using mk/f', fmErr);
+    let x = null;
+    try { x = typeof mkShard === 'function' ? await mkShard(stock.stock_id) : null; } catch (e) { /* 備援也抓不到 */ }
+    if (!x) throw fmErr;
+    fromMk = true;
+    const dk = x.dk || {};
+    rows = (x.d || []).filter(([d]) => dk[d] !== '權').map(([date, v]) => ({ year: String(date).slice(0, 4), CashEarningsDistribution: v, CashExDividendTradingDate: String(date), mix: dk[date] === '權息' }));
+  }
+  const num = v => Number(v) || 0;
+  const list = (rows || []).map(r => ({
+    period: String(r.year || '').trim(),
+    cash: num(r.CashEarningsDistribution) + num(r.CashStatutorySurplus),
+    stock: num(r.StockEarningsDistribution) + num(r.StockStatutorySurplus),
+    exDate: r.CashExDividendTradingDate || r.StockExDividendTradingDate || '',
+    sExDate: r.StockExDividendTradingDate || r.CashExDividendTradingDate || '',
+    payDate: r.CashDividendPaymentDate || '',
+    mix: !!r.mix,
+  })).filter(r => r.cash || r.stock).sort((a, b) => (a.exDate || a.period) < (b.exDate || b.period) ? 1 : -1);
+  const ev = list.length ? await divShareEvents(stock.stock_id, list) : [];
+  list.forEach(r => { r.adj = r.exDate ? r.cash / divMul(ev, r.exDate) : r.cash; });
+  return { list, ev, fromMk };
+}
+
+// 近一年、連續幾年、每年合計（都換算成現在的一股）
+function divSummary(D) {
+  const today = twDateStr(), lastYear = daysAgo(365), done = D.list.filter(r => r.exDate && r.exDate <= today);
+  const byYear = new Map();
+  for (const r of done) { const y = r.exDate.slice(0, 4), v = byYear.get(y) || { cash: 0, stock: 0, n: 0 }; v.cash += r.adj; v.stock += r.stock; v.n++; byYear.set(y, v); }
+  const ys = [...byYear.keys()].sort().reverse();
+  let run = 0; for (let i = 0; i < ys.length; i++) { if (byYear.get(ys[i]).cash > 0 && (i === 0 || Number(ys[i - 1]) - Number(ys[i]) === 1)) run++; else break; }
+  const yr = done.filter(r => r.exDate >= lastYear), sy = D.fromMk ? [] : D.list.filter(r => r.sExDate && r.sExDate >= lastYear && r.sExDate <= today && r.stock);
+  return { ttm: yr.reduce((a, r) => a + r.adj, 0), n: yr.length, small: sy.filter(r => r.stock < DIV_BIG).reduce((a, r) => a + r.stock, 0), big: sy.filter(r => r.stock >= DIV_BIG).reduce((a, r) => a + r.stock, 0), run, byYear, ys, conv: D.list.some(r => Math.abs(r.adj - r.cash) > 0.0001) };
+}
+
+function divPaintTable(D, S) {
+  const years = S.ys.slice(0, 8), today = twDateStr(), ds = d => d ? d.slice(2).replace(/-/g, '/') : '—';
+  $('#div-tab').innerHTML = `<div class="section-label">歷年股利 <small>元，依除息那天的年份</small></div>
+    <div class="table-wrap"><table class="data-table compact"><thead><tr><th>年度</th><th>現金股利</th><th>股票股利</th><th>配幾次</th></tr></thead><tbody>
+      ${years.map(y => { const v = S.byYear.get(y); return `<tr><td>${y}</td><td>${numFmt(v.cash, 2)}</td><td>${v.stock ? numFmt(v.stock, 2) : '—'}</td><td>${v.n}</td></tr>`; }).join('')}
+    </tbody></table></div>
+    ${S.conv ? '<p class="hint pad">股票後來變多或變少過（分割、大量配股、減資），以前的現金股利已換算成現在的一股。</p>' : ''}
+    <details class="mh-more"><summary>每一次的明細${S.conv ? '（當時公布的金額）' : ''}</summary><div class="table-wrap"><table class="data-table compact"><thead><tr><th>期別</th><th>除息日</th><th>現金</th><th>股票</th><th>發放日</th></tr></thead><tbody>
+      ${D.list.slice(0, 24).map(r => `<tr><td>${r.period}</td><td>${ds(r.exDate)}${r.exDate > today ? '<span class="dim">（還沒到）</span>' : ''}</td><td>${r.cash ? numFmt(r.cash, 3) : '—'}</td><td>${r.stock ? numFmt(r.stock, 2) : '—'}</td><td>${ds(r.payDate)}</td></tr>`).join('')}
+    </tbody></table></div></details>
+    ${howTo(`現金殖利率＝近一年已經除息的現金股利 ÷ 現在的股價。「即時」頁的殖利率是證交所公布的，用最近一個會計年度算，所以會有一點不一樣。股票股利 1 元＝每 1,000 股配 100 股。${D.fromMk ? '<br>FinMind 暫時連不上，這次用電腦每天整理的除權息紀錄；同一天配現金和股票的，兩個合在一起算。' : ''}`)}`;
 }
 
 async function loadProfit() {
   const container = $('#chart-profit');
   const stock = currentStock, tk = tabTicket('profit');
   $('#table-profit tbody').innerHTML = '';
+  paneEmpty('profit', true);
+  $('#prof-ans').innerHTML = ansWait('近四季 EPS');
   loadEpsEstimate();  // 2026-12-24 修：一換股就先清空、停用 EPS 欄（原本等財報抓完才清，這段時間按儲存會把上一檔的 EPS 存到這一檔）
   // 2026-12-03：歷年股利搬到獨立的「股利」頁籤（divtab.js），這裡留一行入口
   const dp = $('#div-profit');
   if (dp) {
-    dp.innerHTML = '<div class="div-goto" role="button">歷年股利、下次除權息、填息天數 → 看「股利」頁籤 ›</div>';
-    dp.firstChild.onclick = () => { const b = document.querySelector('.tab-btn[data-tab="div"]'); if (b) { b.click(); b.scrollIntoView({ block: 'nearest', inline: 'center' }); } };
+    dp.innerHTML = '<div class="div-goto" role="button">股利、下次除息、幾天填息 ›</div>';
+    dp.firstChild.onclick = () => { const b = document.querySelector('.tab-btn[data-tab="div"]'); if (b) b.click(); };
   }
   container.innerHTML = '<div class="loading">載入中…</div>';
   try {
-    const rows = await Api.financials(stock.stock_id, 3);
+    const [rows, shard] = await Promise.all([Api.financials(stock.stock_id, 3), typeof mkShard === 'function' ? mkShard(stock.stock_id).catch(() => null) : null]);
     if (!tabLive('profit', tk, stock)) return;
-    if (!rows.length) { container.innerHTML = '<div class="error-msg">查無資料</div>'; return; }
+    if (!rows.length) { $('#prof-ans').innerHTML = ''; container.innerHTML = `<div class="error-msg plain">${noDataText(stock, '財報')}</div>`; return; }
+    paneEmpty('profit', false);
 
     const byDate = new Map();
     for (const r of rows) {
@@ -120,38 +150,56 @@ async function loadProfit() {
       byDate.get(r.date)[r.type] = r.value;
     }
     const dates = Array.from(byDate.keys()).sort();
-    const quarters = dates.map(d => ({ date: d, eps: byDate.get(d).EPS || 0 })).filter(q => q.eps !== undefined);
-    charts.profit = renderEPS(container, quarters);
+    // 沒有 EPS 的那一季不畫（原本畫成 0，看起來像沒賺錢）
+    const quarters = dates.map(d => ({ date: d, eps: byDate.get(d).EPS })).filter(q => q.eps != null && isFinite(q.eps));
+    // 興櫃公司半年才公布一次財報 → 近一年＝最近 2 筆（加 4 筆會變成兩年）；中間缺一季也不硬加
+    const gapD = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+    const per = quarters.length >= 2 && quarters.slice(-4).every((q, i, a) => !i || gapD(a[i - 1].date, q.date) > 150) ? 2 : 4, lab = per === 2 ? hLab : qLab;
+    $$('#pane-profit .q-nm').forEach(e => { e.textContent = per === 2 ? '每半年' : '每季'; });
+    if (quarters.length) charts.profit = renderEPS(container, quarters, per);
+    else container.innerHTML = '<div class="error-msg plain">查不到每股盈餘</div>';
 
-    // 累計EPS：同一年度從 Q1 累加到該季（FinMind 的 EPS 是單季值）
-    const cumEps = new Map();
-    // 資料最早那一年若不是從 Q1(03-31) 開始，累計值不完整，顯示「—」
+    // 累計EPS：公司公布的當年累計（本站的檔有）；沒有才把單季加起來（資料最早那一年不是從 Q1 開始就不算）
+    const cumEps = new Map(((shard && shard.q) || []).filter(q => q[5] != null).map(q => [q[0], q[5]]));
     let runYear = null, runSum = 0, runOk = false;
     for (const d of dates) {
       const y = d.slice(0, 4);
-      if (y !== runYear) { runYear = y; runSum = 0; runOk = d.slice(5, 7) === '03'; }
+      if (y !== runYear) { runYear = y; runSum = 0; runOk = d.slice(5, 7) === (per === 2 ? '06' : '03'); }
       const e = byDate.get(d).EPS;
       if (e != null && isFinite(e)) runSum += e;
-      cumEps.set(d, runOk ? Math.round(runSum * 100) / 100 : null);
+      if (!cumEps.has(d)) cumEps.set(d, runOk ? Math.round(runSum * 100) / 100 : null);
     }
 
-    const tbody = $('#table-profit tbody');
-    tbody.innerHTML = dates.slice().reverse().slice(0, 12).map(d => {
-      const v = byDate.get(d);
-      const cum = cumEps.get(d);
-      const margin = v.Revenue && v.GrossProfit != null ? (v.GrossProfit / v.Revenue) * 100 : null;  // 金融股沒有毛利
+    // 答案：近四季合計、跟前四季比、最新一季
+    const mg = d => { const v = byDate.get(d); return v && v.Revenue && v.GrossProfit != null ? v.GrossProfit / v.Revenue * 100 : null; };  // 金融股沒有毛利
+    const sum = a => a.reduce((x, q) => x + q.eps, 0), k = quarters.length, lq = quarters[k - 1];
+    if (lq) {
+      const yr = a => a.length === per && gapD(a[0].date, a[per - 1].date) < 365 / per * (per - 1) + 25 ? sum(a) : null;
+      const four = yr(quarters.slice(-per)), prev = k >= per * 2 ? yr(quarters.slice(-per * 2, -per)) : null, m = mg(lq.date), was = per === 2 ? '前一年' : '前四季';
+      const last = `最新 ${lab(lq.date)}：EPS <b class="${lq.eps < 0 ? 'down' : ''}">${numFmt(lq.eps, 2)}</b> 元${m != null ? `・毛利率 <b>${m.toFixed(1)}%</b>` : ''}`;
+      const chg = prev > 0 && four > 0 && four / prev < 6 ? `<small class="${signClass(four - prev)}">比${was} ${pctFmt((four / prev - 1) * 100, 1)}</small>` : '';
+      $('#prof-ans').innerHTML = ansHtml(four != null ? (per === 2 ? '近一年 EPS' : '近四季 EPS') : `${lab(lq.date)} EPS`, sdogLink(stock), `<span><span class="${(four != null ? four : lq.eps) < 0 ? 'down' : ''}">${numFmt(four != null ? four : lq.eps, 2)}</span> 元</span>${chg}`,
+        prev != null && !chg ? `${was} <b>${numFmt(prev, 2)}</b> 元　${last}` : last);
+    } else $('#prof-ans').innerHTML = '';
+
+    const neg = v => v < 0 ? 'down' : '';  // 只有虧損才上色（原本賺錢的全部紅字，整張表都是紅的）
+    $('#table-profit tbody').innerHTML = dates.slice().reverse().slice(0, 12).map(d => {
+      const v = byDate.get(d), cum = cumEps.get(d), margin = mg(d);
       return `<tr>
-        <td>${d.slice(0, 7)}</td>
+        <td>${lab(d)}</td>
         <td>${fmtYi(v.Revenue)}</td>
         <td>${fmtYi(v.GrossProfit)}</td>
         <td>${margin != null ? margin.toFixed(1) + '%' : '—'}</td>
-        <td class="${signClass(v.IncomeAfterTaxes || 0)}">${fmtYi(v.IncomeAfterTaxes)}</td>
-        <td class="${signClass(v.EPS || 0)}">${numFmt(v.EPS, 2)}</td>
-        <td class="${signClass(cum || 0)}">${numFmt(cum, 2)}</td>
+        <td class="${neg(v.IncomeAfterTaxes)}">${fmtYi(v.IncomeAfterTaxes)}</td>
+        <td class="${neg(v.EPS)}">${numFmt(v.EPS, 2)}</td>
+        <td class="${neg(cum)}">${numFmt(cum, 2)}</td>
       </tr>`;
     }).join('');
+    const qa = shard && shard.qa, note = $('#profit-note');
+    if (note) { note.hidden = !(qa && dates.some(d => d < qa)); note.textContent = qa ? `${qLab(qa)} 以前的 EPS 已換算成現在的股數（配股、股票分割或減資過），會跟當時公布的數字不一樣。` : ''; }
   } catch (e) {
     if (!tabLive('profit', tk, stock)) return;
+    $('#prof-ans').innerHTML = '';
     container.innerHTML = `<div class="error-msg can-retry">載入失敗：${errText(e)}</div>`;
   }
 }
@@ -212,7 +260,7 @@ async function loadEpsEstimate() {
     $('#eps-pe-row').innerHTML = chips.join('');
     if (isOwner()) epsRollHint(Y);
   } catch (e) {
-    if (tabLive('eps', tk, stock)) $('#eps-status').textContent = `讀取預估EPS失敗：${e.message}`;
+    if (tabLive('eps', tk, stock)) failLine($('#eps-status'), '預估 EPS ', () => loadEpsEstimate());  // 沒讀到之前「儲存」維持不能按
   }
 }
 
@@ -240,7 +288,7 @@ function epsRollHint(Y) {
       if (typeof renderWatchlist === 'function') renderWatchlist();
     } catch (e) {
       btn.disabled = false;
-      $('#eps-status').textContent = `切換失敗：${e.message}`;
+      $('#eps-status').textContent = `切換失敗：${errText(e)}`;
     }
   });
   $('#eps-pe-row').appendChild(btn);

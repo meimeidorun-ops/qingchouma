@@ -5,7 +5,8 @@
 // 只描述分析師怎麼說，不是買賣建議；不做「上漲空間排行」（會被當選股榜）。
 let TgpD = null;
 async function tgpLoad() { if (!TgpD) TgpD = await Mk.load('tp'); return TgpD; }
-const tgpMd = d => d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '';
+// 不是今年的一律帶年份（原本 2025/9/22 只寫 9/22，看起來像上個月的）
+const tgpMd = d => d ? `${d.slice(0, 4) === String(new Date().getFullYear()) ? '' : d.slice(0, 4) + '/'}${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '';
 const tgpYm = d => d ? `${d.slice(0, 4)}/${Number(d.slice(5, 7))}` : '';
 const tgpN = v => v == null ? '—' : (v >= 1000 ? Math.round(v).toLocaleString('en-US') : String(+Number(v).toFixed(v >= 100 ? 1 : 2)));
 const tgpPct = v => (v > 0 ? '+' : '') + v.toFixed(1) + '%';
@@ -19,7 +20,7 @@ function tgpAxis(lo, med, hi, px) {
   return `<div class="tgp-axis"><div class="tgp-line" style="left:${pos(lo)};right:calc(100% - ${pos(hi)})"></div>
     <i class="tgp-tick" style="left:${pos(lo)}"></i><i class="tgp-tick" style="left:${pos(hi)}"></i>
     <i class="tgp-med" style="left:${pos(med)}"></i>${px ? `<i class="tgp-px" style="left:${pos(px)}"></i>` : ''}</div>
-    <div class="tgp-leg"><span>最低<b>${tgpN(lo)}</b></span><span class="tgp-c-med">中位數<b>${tgpN(med)}</b></span><span>最高<b>${tgpN(hi)}</b></span>${px ? `<span class="tgp-c-px">現價<b>${tgpN(px)}</b></span>` : ''}</div>`;
+    <div class="tgp-leg">${px ? `<span class="tgp-c-px">現價<b>${tgpN(px)}</b></span>` : ''}<span>最低<b>${tgpN(lo)}</b></span><span class="tgp-c-med">中位數<b>${tgpN(med)}</b></span><span>最高<b>${tgpN(hi)}</b></span></div>`;
 }
 
 function tgpAccHtml(x, A) {
@@ -49,28 +50,29 @@ function tgpAccHtml(x, A) {
 
 function tgpHtml(id, x, A, px, pxLbl) {
   if (!x) return `<details id="tgp-box"><summary><span class="dim">分析師目標價：沒有 FactSet 共識資料</span></summary><div class="tgp-body"><p class="hint">鉅亨網轉述的 FactSet 調查只涵蓋約 ${TgpD && TgpD.s ? Object.keys(TgpD.s).length : 200} 檔、多為中大型股；這檔目前沒有。</p></div></details>`;
-  const L = x.last;
-  const med = L ? L.med : x.h[0][1], d0 = L ? L.d : x.h[0][0], age = tgpDays(d0);
-  const nA = L ? L.n : x.h[0][5];
-  const old = age > 60 ? `（${tgpMd(d0)}・可能過時）` : age > 30 ? `（${tgpMd(d0)}）` : '';
+  // 完整的目標價調查比 EPS 調查附帶的目標價舊超過 60 天 → 用新的那份（原本緯穎顯示 5 月的目標價，12 月其實有新的）
+  const E = x.eps, newer = x.last && E && E.tp && tgpDays(x.last.d) - tgpDays(E.d) > 60, L = newer ? null : x.last;
+  const med = L ? L.med : newer ? E.tp : x.h[0][1], d0 = L ? L.d : newer ? E.d : x.h[0][0], age = tgpDays(d0);
+  const nA = L ? L.n : newer ? E.n : x.h[0][5];
+  const old = age > 30 ? `<small>${tgpMd(d0)}</small>` : '';  // 超過 30 天才標日期；超過 60 天點開有寫「可能沒反映最近的財報」
   let sum;
-  if (nA != null && nA < 3) sum = `分析師目標價 ${tgpN(med)}${old}・僅 ${nA} 位`;
-  else if (px && L && L.hi && px > L.hi) sum = `分析師目標價 ${tgpN(med)}${old}・現價已高於最高估值`;
-  else if (px) { const u = (med / px - 1) * 100; sum = `分析師目標價 ${tgpN(med)}${old}・比現價${u >= 0 ? '高' : '低'} ${Math.abs(u).toFixed(1)}%`; }
+  if (nA != null && nA < 3) sum = `分析師目標價 ${tgpN(med)}・僅 ${nA} 位${old}`;
+  else if (px && L && L.hi && px > L.hi) sum = `分析師目標價 ${tgpN(med)}・現價更高${old}`;
+  else if (px) { const u = (med / px - 1) * 100; sum = `分析師目標價 ${tgpN(med)}・比現價${u >= 0 ? '高' : '低'} ${Math.abs(u).toFixed(1)}%${old}`; }
   else sum = `分析師目標價 ${tgpN(med)}${old}`;
   let body = '';
   if (L && L.hi && L.lo) body += tgpAxis(L.lo, L.med, L.hi, px);
   const meta = [];
   if (L) {
-    meta.push(`共 ${L.n} 位分析師`);
-    if (L.r) meta.push(`看多 ${L.r[0]}／中立 ${L.r[1]}／看空 ${L.r[2]}`);
-    meta.push(`${tgpMd(L.d)}（${age} 天前）`);
-  } else meta.push(`只有 EPS 調查附帶的目標價（${tgpMd(d0)}，${nA} 位）`);
-  body += `<div class="tgp-meta">${meta.join('・')}</div>`;
+    meta.push(`${tgpMd(L.d)}（${age} 天前），${L.n} 位分析師給目標價`);
+    if (L.r) meta.push(`另外統計評等：看多 ${L.r[0]}、中立 ${L.r[1]}、看空 ${L.r[2]}`);
+  } else meta.push(`${tgpMd(d0)}（${age} 天前），${nA} 位分析師。這份只有中位數，沒有最高最低`);
+  body += `<div class="tgp-meta">${meta.join('<br>')}</div>`;
   const flags = [];
   if (L && L.hi && L.lo && (L.hi - L.lo) / L.med > 0.5) flags.push('最高最低差超過中位數一半：分析師看法分歧大');
   if (nA != null && nA < 6) flags.push(`只有 ${nA} 位分析師，中位數容易被單一報告左右`);
-  if (age > 60) flags.push('超過 60 天沒有新的調整，可能沒反映最近的財報或股價');
+  if (age > 60) flags.push(age > 365 ? '超過一年沒有新的調查，參考就好' : '超過 60 天沒有新的調整，可能沒反映最近的財報或股價');
+  if (x.cv) flags.push(`${tgpMd(x.cv)} 股票分割、大量配股或減資過，之前的目標價已換算成現在的股價`);
   if (px) flags.push(`現價用${pxLbl}`);
   body += `<div class="tgp-flags">${flags.map(f => `<div>・${f}</div>`).join('')}</div>`;
   if (x.eps) {
@@ -99,8 +101,11 @@ async function tgpPaint(stock) {
   if (!pane || !stock || /^00/.test(stock.stock_id)) return;
   const my = ++tgpSeq;
   { const o = document.getElementById('tgp-box'); if (o && o.dataset.id !== stock.stock_id) o.remove(); }  // 換股就先拿掉上一檔的卡
+  const slot = document.getElementById('tgp-slot') || pane;
+  if (!document.getElementById('tgp-box')) slot.innerHTML = '<details id="tgp-box" class="wait"><summary><span class="dim">分析師目標價 載入中…</span></summary></details>';  // 先占一行，圖才不會被往下推
+  document.getElementById('tgp-box').dataset.id = stock.stock_id;
   let D;
-  try { D = await tgpLoad(); } catch (e) { return; }
+  try { D = await tgpLoad(); } catch (e) { if (my === tgpSeq && currentStock === stock) failLine(slot, '分析師目標價', () => tgpPaint(stock)); return; }
   let px = null, pxLbl = '';
   try {
     const q = (await Backend.quote([stock]))[stock.stock_id];
@@ -109,10 +114,7 @@ async function tgpPaint(stock) {
   const x = D.s && D.s[stock.stock_id];
   if (px == null && x && x.last && x.last.px) { px = x.last.px; pxLbl = `${tgpMd(x.last.d)} 收盤（即時價抓不到）`; }
   if (my !== tgpSeq || currentStock !== stock) return;
-  const old = document.getElementById('tgp-box'); if (old) old.remove();
-  const anchor = pane.querySelector('.sdog-link');
-  const html = tgpHtml(stock.stock_id, x, D.acc, px, pxLbl);
-  if (anchor) anchor.insertAdjacentHTML('afterend', html); else pane.insertAdjacentHTML('afterbegin', html);
+  slot.innerHTML = tgpHtml(stock.stock_id, x, D.acc, px, pxLbl);
   const el = document.getElementById('tgp-box');
   el.dataset.id = stock.stock_id;
   try { if (localStorage.tgp_open === '1') el.open = true; } catch (e) {}

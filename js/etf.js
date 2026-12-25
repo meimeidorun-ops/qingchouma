@@ -40,8 +40,8 @@ async function loadEtf() {
   // 12/04：配息改看「股利」頁籤（下次除息、填息天數、歷年配息），這裡留一行入口
   const dv = $('#div-etf');
   if (dv) {
-    dv.innerHTML = '<div class="div-goto" role="button">配息紀錄、下次除息、填息天數 → 看「股利」頁籤 ›</div>';
-    dv.firstChild.onclick = () => { const b = document.querySelector('.tab-btn[data-tab="div"]'); if (b) { b.click(); b.scrollIntoView({ block: 'nearest', inline: 'center' }); } };
+    dv.innerHTML = '<div class="div-goto" role="button">配息紀錄、下次除息、幾天填息 ›</div>';
+    dv.firstChild.onclick = () => { const b = document.querySelector('.tab-btn[data-tab="div"]'); if (b) b.click(); };
   }
   try {
     const [m, H] = await Promise.all([etfData(), Mk.load('etf_hist').catch(() => null)]);
@@ -66,33 +66,28 @@ async function loadEtf() {
           <td>${h[1][i] != null ? yi(h[0][i] * h[1][i]) : '—'}</td></tr>`);
       }
       histHtml = `
-        <div class="section-label">每日折溢價與規模</div>
-        <div class="chart-container" id="chart-etf" style="height:240px"></div>
-        <div class="legend-row"><span><span class="dot" style="background:#f59e0b"></span>折溢價%（左軸）</span><span><span class="dot" style="background:#7aa2f7"></span>規模 億（右軸）</span></div>
-        <div class="table-wrap"><table class="data-table compact"><thead><tr><th>日期</th><th>市價</th><th>淨值</th><th>折溢價</th><th>單位增減(張)</th><th>估計金額(億)</th><th>規模(億)</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
-        ${n < 20 ? `<p class="hint" style="padding:4px 16px">證交所不提供歷史資料，從 ${days[0].slice(5)} 開始每天收盤後自動累積（目前 ${n} 天）。</p>` : ''}`;
+        <div class="section-label">每天折溢價和規模</div>
+        <div class="chart-container" id="chart-etf"></div>
+        <div class="table-wrap"><table class="data-table compact" id="table-etf"><thead><tr><th>日期</th><th>市價</th><th>淨值</th><th>折溢價</th><th>張數增減</th><th>約億元</th><th>規模(億)</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
+        <p class="hint pad">證交所沒有歷史資料，從 ${mdTxt(days[0])} 開始每天自動存一筆（現在 ${n} 天）。</p>`;
     }
     box.innerHTML = `
       <div class="etf-card">
-        <div class="etf-big"><span class="dim">折溢價</span><b class="${premCls(e.prem)}">${premTxt(e.prem)}</b><span class="dim">${e.live ? '即時' : '收盤'} ${when}</span></div>
+        ${ansHtml('折溢價', `${e.live ? '即時' : '收盤'} ${when}`, `<span class="${premCls(e.prem)}">${premTxt(e.prem)}</span>`, `市價 <b>${e.price != null ? numFmt(e.price, 2) : '—'}</b>　淨值 <b>${e.nav != null ? numFmt(e.nav, 2) : '—'}</b>（投信估算）`,
+          flow == null || !e.dUnits ? '這天沒有人申購或贖回' : `${e.dUnits > 0 ? '資金流入' : '資金流出'}約 <b class="${signClass(flow)}">${yi(Math.abs(flow))} 億元</b>（${e.dUnits > 0 ? '增加' : '減少'} ${numFmt(Math.abs(e.dUnits) / 1000)} 張）`)}
         <div class="etf-grid">
-          <div><span class="dim">市價</span><b>${e.price != null ? numFmt(e.price, 2) : '—'}</b></div>
-          <div><span class="dim">預估淨值</span><b>${e.nav != null ? numFmt(e.nav, 2) : '—'}</b></div>
-          <div><span class="dim">前日淨值</span><b>${e.prevNav != null ? numFmt(e.prevNav, 2) : '—'}</b></div>
           <div><span class="dim">規模</span><b>${yi(size)} 億</b></div>
           <div><span class="dim">發行張數</span><b>${e.units != null ? numFmt(e.units / 1000) : '—'}</b></div>
-          <div><span class="dim">單位增減</span><b class="${signClass(e.dUnits)}">${e.dUnits == null ? '—' : (e.dUnits > 0 ? '+' : '') + numFmt(e.dUnits / 1000) + ' 張'}</b></div>
+          <div><span class="dim">前一天淨值</span><b>${e.prevNav != null ? numFmt(e.prevNav, 2) : '—'}</b></div>
         </div>
-        <div class="etf-flow ${signClass(flow)}">${flow == null || !e.dUnits ? '今天發行單位沒有變化（沒有淨申購或淨贖回）'
-          : `${e.dUnits > 0 ? '淨申購（資金流入）' : '淨贖回（資金流出）'}約 ${yi(Math.abs(flow))} 億元`}</div>
-        <p class="hint">溢價＝市價比淨值貴（買貴了）；折價＝市價比淨值便宜。溢價太高時買進，等溢價收斂就會吃虧，<b>溢價超過 1% 要特別小心</b>。
-          「單位增減」是投信公告的發行單位變化，增加＝有人向投信申購（錢流進這檔 ETF）、減少＝贖回。淨值是投信盤中估算，跟收盤後正式淨值會有小差距。</p>
+        ${howTo(`溢價＝市價比裡面股票的實際價值（淨值）貴，折價＝比較便宜。<b>溢價超過 1% 要特別小心</b>，之後溢價縮小就會吃虧。張數增加＝有人拿錢向投信申購，減少＝贖回；${e.date ? `這是 ${+e.date.slice(4, 6)}/${+e.date.slice(6, 8)} 的變化。` : ''}`)}
       </div>
+      <details id="eh-box"><summary><span class="dim">成分股換股 載入中…</span></summary></details>
       ${histHtml}
-      <div class="section-label">受益人數（每週，集保）</div>
-      <div class="chart-container" id="chart-etf-ppl" style="height:200px"><div class="loading">載入中…</div></div>
-      <p class="hint" style="padding:4px 16px 16px">受益人數增加＝持有這檔 ETF 的人變多。三大法人買賣在「法人買賣超」頁籤。</p>`;
-    if (h) etfDrawHist(H, h);
+      <div class="section-label">受益人數 <small>每週</small></div>
+      <div class="chart-container" id="chart-etf-ppl"><div class="loading">載入中…</div></div>
+      <p class="hint pad" id="etf-ppl-note">人數增加＝持有這檔 ETF 的人變多。</p>`;
+    if (h) { etfDrawHist(H, h); foldTable($('#table-etf'), '天'); }
     etfDrawPeople(stock, tk);
   } catch (err) {
     if (tabLive('etf', tk, stock)) box.innerHTML = `<div class="error-msg can-retry">載入失敗：${errText(err)}</div>`;
@@ -102,33 +97,54 @@ async function loadEtf() {
 function etfDrawHist(H, h) {
   const el = $('#chart-etf');
   if (!el) return;
-  const chart = makeChart(el, { leftPriceScale: { visible: true, borderColor: 'rgba(255,255,255,0.1)' } });
-  const pts = (arr, f) => H.days.map((d, i) => ({ time: d, value: f(i) })).filter(p => p.value != null && isFinite(p.value));
-  const size = chart.addSeries(LightweightCharts.HistogramSeries, { color: 'rgba(122,162,247,0.45)', priceFormat: { type: 'price', precision: 0, minMove: 1 } }, 0);
-  size.setData(pts(null, i => h[0][i] != null && h[1][i] != null ? h[0][i] * h[1][i] / 1e8 : null));
-  const prem = chart.addSeries(LightweightCharts.LineSeries, { color: '#f59e0b', lineWidth: 2, priceScaleId: 'left', pointMarkersVisible: true, priceFormat: { type: 'price', precision: 2, minMove: 0.01 } }, 0);
-  prem.setData(pts(null, i => h[3][i]));
-  prem.createPriceLine({ price: 0, color: 'rgba(255,255,255,0.3)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
-  showAllBars(chart, H.days.length);
+  const ix = H.days.map((d, i) => i).filter(i => h[0][i] != null || h[3][i] != null);
+  if (!ix.length) return;
+  const days = ix.map(i => H.days[i]), prem = ix.map(i => h[3][i]), size = ix.map(i => h[0][i] != null && h[1][i] != null ? h[0][i] * h[1][i] : null);
+  const chart = makeChart(el, STATIC_CHART), qo = { priceLineVisible: false, lastValueVisible: false };
+  chart.addSeries(LightweightCharts.HistogramSeries, { ...qo, priceFormat: { type: 'custom', minMove: 0.01, formatter: v => `${v.toFixed(Math.max(...prem.map(x => Math.abs(x || 0))) < 0.5 ? 2 : 1)}%` } }, 0)
+    .setData(days.map((t, i) => prem[i] == null ? { time: t } : { time: t, value: prem[i], color: prem[i] >= 0 ? UP_COLOR : DOWN_COLOR }));
+  chart.addSeries(LightweightCharts.LineSeries, { ...qo, color: CO.blue, lineWidth: 2, priceFormat: qtyFmt(size, true) }, 1)
+    .setData(days.map((t, i) => ({ time: t, value: size[i] })).filter(p => p.value != null));
+  labelPanes(chart, el, days, [
+    { pane: 0, name: '折溢價', top: 0.22, val: i => prem[i] == null ? '<span class="dim">—</span>' : `<b class="${premCls(prem[i])}">${premTxt(prem[i])}</b>` },
+    { pane: 1, name: '規模', dot: CO.blue, top: 0.42, val: i => lbN(size[i], fmtMoney) }]);
+  showAllBars(chart, days.length);
 }
 
+// 受益人數：先畫本站每週累積的（mk/td，馬上有），再等 Google 後端的 26 週（約 30 秒）；後端失敗就留著已經畫好的
 async function etfDrawPeople(stock, tk) {
   const el = $('#chart-etf-ppl');
-  try {
-    const weeks = await Backend.holders(stock.stock_id, 26);
-    if (!tabLive('etf', tk, stock) || !el) return;
-    if (!weeks || !weeks.length) { el.innerHTML = '<div class="error-msg">查無集保資料</div>'; return; }
+  const live = () => tabLive('etf', tk, stock) && el && el.isConnected;
+  const by = new Map();
+  const draw = () => {
+    const data = [...by.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([time, value]) => ({ time, value }));
+    if (data.length < 2) return false;
+    disposeChart(el);
     el.innerHTML = '';
-    const chart = makeChart(el);
-    const s = chart.addSeries(LightweightCharts.AreaSeries, { lineColor: '#7aa2f7', topColor: 'rgba(122,162,247,0.35)', bottomColor: 'rgba(122,162,247,0.02)', lineWidth: 2, priceFormat: { type: 'volume' } }, 0);
-    const data = weeks.map(w => ({ time: `${w.d.slice(0, 4)}-${w.d.slice(4, 6)}-${w.d.slice(6, 8)}`, value: (w.ppl || []).slice(0, 15).reduce((a, b) => a + (b || 0), 0) }));
-    s.setData(data);
+    const chart = makeChart(el, STATIC_CHART);
+    chart.addSeries(LightweightCharts.AreaSeries, { lineColor: CO.blue, topColor: 'rgba(122,162,247,0.30)', bottomColor: 'rgba(122,162,247,0.02)', lineWidth: 2, priceLineVisible: false, lastValueVisible: false, pointMarkersVisible: data.length <= 12, priceFormat: qtyFmt(data.map(d => d.value)) }, 0).setData(data);
+    labelPanes(chart, el, data.map(d => d.time), [{ pane: 0, name: '受益人數', dot: CO.blue, top: 0.2, val: i => lbN(data[i].value, numFmt, '人') }]);
     showAllBars(chart, data.length);
     const a = data[0].value, b = data[data.length - 1].value;
-    const note = el.nextElementSibling;
-    if (note && a) note.innerHTML = `最新 ${numFmt(b)} 人，${data.length} 週前 ${numFmt(a)} 人（${b >= a ? '+' : ''}${((b / a - 1) * 100).toFixed(1)}%）。受益人數增加＝持有的人變多。三大法人買賣在「法人買賣超」頁籤。`;
+    const note = $('#etf-ppl-note');
+    if (note && a) note.textContent = `${data.length - 1} 週前 ${numFmt(a)} 人，現在 ${numFmt(b)} 人（${b >= a ? '+' : ''}${((b / a - 1) * 100).toFixed(1)}%）。人數增加＝持有的人變多。`;
+    return true;
+  };
+  let ok = false;
+  try {
+    const d = await fetchJsonRetry(`mk/td/${String(stock.stock_id).slice(0, 2)}.json`), s = d && d.s[stock.stock_id];
+    if (s) d.weeks.forEach((w, i) => { if (s[3][i]) by.set(w, s[3][i]); });
+    if (!live()) return;
+    ok = draw();
+  } catch (e) { /* 等後端的 */ }
+  if (by.size >= 26) return;
+  try {
+    const weeks = await Backend.holders(stock.stock_id, 26);
+    if (!live()) return;
+    (weeks || []).forEach(w => { const n = (w.ppl || []).slice(0, 15).reduce((a, b) => a + (b || 0), 0); if (n) by.set(fmtWeek(w.d), n); });
+    if (!draw() && !ok) el.innerHTML = '<div class="error-msg plain">查不到受益人數</div>';
   } catch (e) {
-    if (el && tabLive('etf', tk, stock)) el.innerHTML = `<div class="error-msg can-retry">集保資料載入失敗：${errText(e)}</div>`;
+    if (live() && !ok) el.innerHTML = `<div class="error-msg can-retry">載入失敗：${errText(e)}</div>`;
   }
 }
 

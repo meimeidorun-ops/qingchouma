@@ -143,7 +143,7 @@ async function paintDetailTemp(stock) {
     const s = d.stk.s[stock.stock_id];
     if (!s || currentStock !== stock) return;
     const t = s[0];
-    box.innerHTML = `<span class="tb-dot" style="background:${tempColor(t)}"></span>溫度 <b style="color:${tempColor(t)}">${t}</b> ${tempLabel(t)}<span class="dim">　60 日乖離 ${tSg(s[1])}、20 日 ${tSg(s[2])}</span><span class="dt-score-more">說明 ›</span>`;
+    box.innerHTML = `<span class="tb-dot" style="background:${tempColor(t)}"></span>溫度 <b style="color:${tempColor(t)}">${t}</b> ${tempLabel(t)}<span class="dim">　離季線 ${tSg(s[1])}</span><span class="dt-score-more">說明 ›</span>`;
     box.onclick = () => openStockTemp(stock, s, d);
     box.hidden = false;
   } catch (e) { /* 沒資料不顯示 */ }
@@ -163,7 +163,7 @@ function openStockTemp(stock, s, d) {
     </div>
     <div class="t-stats">${tempStatsHtml(d.stk.stats, t, 'stk')}</div>
     <div class="dim" style="margin-top:6px">個股溫度＝4 項跟全市場所有股票、${d.stk.from} 起所有日子比的百分位平均，只看「價格漲多跌多」，不看基本面和籌碼。
-      表格是 ${d.stk.from} 起每 20 個交易日抽樣（${d.stk.samples.toLocaleString()} 筆）的實際表現；可以看到各溫度之後的平均差距不大，所以它比較適合用來知道「現在追高還是撿便宜」，不適合單獨當買賣依據。資料日 ${d.stk.date.slice(5)}。</div>
+      表格是 ${d.stk.from} 起每 20 個交易日抽樣（${d.stk.samples.toLocaleString()} 筆）的實際表現；可以看到各溫度之後的平均差距不大，所以它只能告訴你「最近漲多還是跌多」，不適合單獨當買賣依據。資料日 ${d.stk.date.slice(5)}。</div>
     <button class="modal-btn" id="tp-close" style="text-align:center;margin-top:12px">關閉</button>`);
   $('#tp-close').addEventListener('click', closeModal);
 }

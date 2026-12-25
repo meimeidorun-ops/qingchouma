@@ -67,7 +67,7 @@ function turnFor(C, id) {
     const until = new Date(Date.parse(today) + 10 * 864e5).toISOString().slice(0, 10);
     const exdiv = C.notice && C.notice.exdiv.some(x => x[1] === id && x[0] >= from && x[0] <= until);
     if (li >= 5 && mgDay === C.dayDate && !exdiv && a[li - 5] >= 1000) {
-      const chg = (a[li] / a[li - 5] - 1) * 100;
+      const chg = (a[li] / (a[li - 5] * Mk.capSh(id, from)) - 1) * 100;
       const need = Math.max(3, C.med5 + 5);
       if (chg <= -8 && d.pct5 >= need) { out.margin = { chg, pct5: d.pct5, from: a[li - 5], to: a[li] }; out.mgDay = mgDay; }
     }

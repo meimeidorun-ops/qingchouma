@@ -25,8 +25,8 @@ async function loadNews() {
       <a class="news-item" href="https://news.cnyes.com/news/id/${encodeURIComponent(n.id)}" target="_blank" rel="noopener">
         <div class="news-title">${esc(n.title)}</div>
         ${n.summary ? `<div class="news-sum">${esc(n.summary)}</div>` : ''}
-        <div class="news-time">${ago(n.t)}・鉅亨網</div>
-      </a>`).join('') + '<div class="branch-note">新聞來自鉅亨網，點標題開原文。新聞內容不代表本 App 觀點，也不是投資建議。</div>';
+        <div class="news-time">${ago(n.t)}</div>
+      </a>`).join('') + '<p class="hint pad">來源：鉅亨網，點標題看原文。</p>';
   } catch (e) {
     if (tabLive('news', tk, stock)) box.innerHTML = `<div class="error-msg can-retry">新聞載入失敗：${errText(e)}</div>`;
   }

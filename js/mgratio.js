@@ -16,15 +16,22 @@ async function mgrPaintStock(stock, tk) {
   if (!pane) return;
   let box = $('#mgr-box');
   if (!box) {
-    box = document.createElement('details'); box.id = 'mgr-box'; pane.insertBefore(box, pane.firstChild); mgrBindToggle(box, 'mgr_open');
+    box = document.createElement('details'); box.id = 'mgr-box'; $('#margin-ans').after(box); mgrBindToggle(box, 'mgr_open');
     if (localStorage.getItem('mgr_open') === '1') box.open = true;
   }
-  box.hidden = true;
+  // 先占一行，資料到了才換字（原本晚出現，會把下面的圖往下推）；ETF 沒有估算 → 不顯示
+  box.hidden = !/^[1-9]\d{3}$/.test(stock.stock_id);
+  box.innerHTML = '<summary>融資維持率 <span class="mgr-dim">載入中…</span></summary>';
   let m;
-  try { m = await Mk.load('mgr'); } catch (e) { return; }
+  try { m = await Mk.load('mgr'); } catch (e) {
+    if (!tabLive('margin', tk, stock)) return;
+    box.innerHTML = '<summary>融資維持率 <span class="mgr-dim">這次沒抓到　點這裡重試</span></summary>';
+    box.firstChild.onclick = ev => { ev.preventDefault(); mgrPaintStock(stock, tk); };
+    return;
+  }
   if (!tabLive('margin', tk, stock) || !m || !m.s) return;
   const r = m.s[stock.stock_id];
-  if (!r) return; // 沒有融資（ETF、不能信用交易、或資料沒有這檔）→ 不顯示
+  if (!r) { box.hidden = true; return; } // 沒有融資（ETF、不能信用交易、或資料沒有這檔）→ 不顯示
   const [mr, cost, lo, hi, lots, c5, c20, isOtc] = r;
   const mk = isOtc ? 'otc' : 'tse', ser = (m.mkt && m.mkt[mk]) || [];
   const mkt = ser.length ? ser[ser.length - 1] : null;

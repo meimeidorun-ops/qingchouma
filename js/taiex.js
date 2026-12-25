@@ -106,7 +106,7 @@ async function ixDrawMain() {
       const bars = rows.filter(r => twTime(r.t).date === lastDay).map(r => ({ t: r.t, open: r.o, high: r.h, low: r.l, close: r.c, vol: r.v / 1e5 }));
       const prev = (d.quote && d.quote['21']) || bars[0].open;
       box.style.height = '340px';
-      Ix.rt = renderRealtime(box, prev);
+      Ix.rt = renderRealtime(box, prev); Ix.rt.unit = '億';
       setRealtimeData(Ix.rt, { gmtoffset: 28800, prevClose: prev, bars });
       $('#ix-note').textContent = `資料時間 ${twTime(bars[bars.length - 1].t).hms.slice(0, 5)}（盤中每 20 秒自動更新）`;
       return;
@@ -154,7 +154,7 @@ async function ixDrawChips() {
     if (!tabLive('ix-chips', tk)) return;
     const s = m[Ix.mkt];
     // 法人
-    Ix.charts.inst = renderInstitutional(instBox, ixInstRows(m, Ix.who, 1), 1);
+    Ix.charts.inst = renderInstitutional(instBox, ixInstRows(m, Ix.who, 1), 1, { name: { all: '合計', f: '外資', t: '投信', d: '自營' }[Ix.who] || '', unit: '億', dec: 1 });
     const sum = i => [s.f[i], s.t[i], s.d[i]].every(v => v == null) ? null : (s.f[i] || 0) + (s.t[i] || 0) + (s.d[i] || 0);
     const td = v => `<td class="${v == null ? 'flat' : signClass(v)}">${v == null ? '—' : (v > 0 ? '+' : '') + numFmt(v, 2)}</td>`;
     const idx = m.days.map((d, i) => i).reverse().filter(i => s.f[i] != null || s.mg[i] != null);
@@ -165,7 +165,7 @@ async function ixDrawChips() {
     Ix.charts.mg = renderMargin(mgBox,
       mgDays.map(i => ({ time: m.days[i], value: s.mg[i] })),
       mgDays.filter(i => s.sh[i] != null).map(i => ({ time: m.days[i], value: s.sh[i] })),
-      mgDays.filter(i => pxMap.has(m.days[i])).map(i => ({ time: m.days[i], value: pxMap.get(m.days[i]) })));
+      mgDays.filter(i => pxMap.has(m.days[i])).map(i => ({ time: m.days[i], value: pxMap.get(m.days[i]) })), { munit: '億', mdec: 0, pxName: '指數' });
     $('#ix-margin-table tbody').innerHTML = mgDays.slice().reverse().slice(0, 30).map((i, k, arr) => {
       const j = mgDays[mgDays.indexOf(i) - 1];
       const dm = j != null ? s.mg[i] - s.mg[j] : null;

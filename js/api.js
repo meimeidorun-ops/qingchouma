@@ -122,6 +122,8 @@ const Api = {
     return list;
   },
 
+  dailyForget(id) { try { Object.keys(sessionStorage).filter(k => k.startsWith(`yd_${id}_`)).forEach(k => sessionStorage.removeItem(k)); } catch (e) {} },
+
   // 日K：先走 Apps Script -> Yahoo（不耗 FinMind 額度），失敗才用 FinMind。
   async daily(stock, days = 240) {
     const key = `yd_${stock.stock_id}_${days}`;
@@ -132,7 +134,8 @@ const Api = {
     try {
       const rows = await withTodayBar(stock, await Backend.daily(stock, days));
       if (rows.length) {
-        try { sessionStorage.setItem(key, JSON.stringify({ t: Date.now(), data: rows })); } catch (e) {}
+        // 拿到的是手機裡的舊資料就不要再存一份（原本舊的會被當成新的再用 10 分鐘）
+        if (!bkStale.has(`d_${stock.stock_id}_${days}`)) try { sessionStorage.setItem(key, JSON.stringify({ t: Date.now(), data: rows })); } catch (e) {}
         return rows;
       }
     } catch (e) { console.warn('daily via backend failed, falling back to FinMind', e); }

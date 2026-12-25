@@ -122,14 +122,14 @@ async function scrRows(day, px) {
     const M = mg && mg.s[id] && mg.s[id][0];
     if (need('mgdn5') || need('mgup5')) {
       if (!M || M[ML - 1] == null || M[ML - 6] == null || M[ML - 6] < 200) continue;
-      const chg = (M[ML - 1] - M[ML - 6]) / M[ML - 6];
+      const m5 = M[ML - 6] * Mk.capSh(id, mg.days[ML - 6]), chg = (M[ML - 1] - m5) / m5;
       if (need('mgdn5') && !(chg < 0)) continue;
       if (need('mgup5') && !(chg >= 0.1)) continue;
     }
     const D = dtd && dtd.s[id];  // [當沖占比%[], 借券餘額[], 借券賣出[]]
     if (need('lowdt') && !(D && D[0][DL - 1] != null && D[0][DL - 1] < 30)) continue;
     if (need('sbldn5') || need('sblup5')) {
-      const b0 = D && D[1][DL - 1], b5 = D && D[1][DL - 6];
+      const b0 = D && D[1][DL - 1], b5 = D && D[1][DL - 6] != null ? D[1][DL - 6] * Mk.capSh(id, dtd.days[DL - 6]) : null;
       if (b0 == null || b5 == null || b5 < 100) continue;
       if (need('sbldn5') && !(b0 < b5)) continue;
       if (need('sblup5') && !(b0 > b5)) continue;

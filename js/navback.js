@@ -20,7 +20,7 @@
     last = at();
   };
   const backOnce = () => {
-    if ($('#modal').classList.contains('active')) return closeModal();
+    if ($('#modal').classList.contains('active')) return typeof modalBack === 'function' ? modalBack() : closeModal();
     if ($('#settings-panel').classList.contains('active')) return $('#settings-panel').classList.remove('active');
     if (document.querySelector('#screen-home.active.wl-editing')) return wlEditClose();
     if (document.querySelector('#screen-home.active.search-open')) return $('#home-tools [data-k="search"]').click();

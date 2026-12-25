@@ -6,7 +6,7 @@ const WLX = [
   ['', '訊號'], ['pe', '本益比'], ['pnl', '持股損益'], ['pct20', '20日漲跌'], ['inst5', '外資＋投信'], ['f5', '外資5日'], ['t5', '投信5日'],
   ['mg5', '融資5日'], ['big', '大戶比例'], ['dt', '當沖占比'], ['temp', '溫度'],
 ];
-const WLX_NEED = { f5: ['inst'], t5: ['inst'], inst5: ['inst'], instm: ['inst', 'day'], mg5: ['margin'], dt: ['dt'], big: ['tdcc'], temp: ['temp'], pct20: ['day'], pe: ['val', 'day'], money: ['day'], pnl: ['day'] };
+const WLX_NEED = { f5: ['inst'], t5: ['inst'], inst5: ['inst'], instm: ['inst', 'day'], mg5: ['margin', 'day'], dt: ['dt'], big: ['tdcc'], temp: ['temp'], pct20: ['day'], pe: ['val', 'day'], money: ['day'], pnl: ['day'] };
 const wlxSet = () => { const v = wlOpt('x'); return v !== undefined ? v : lsGet('wl_extra') || undefined; };  // undefined＝沒選過
 function wlExtraNow() {
   const v = wlxSet();
@@ -33,7 +33,7 @@ function wlxText(k, id) {
     const v = Math.round(k === 'f5' ? wlxSum(I[0], 5) : k === 't5' ? wlxSum(I[1], 5) : wlxSum(I[0], 5) + wlxSum(I[1], 5));
     return [`${{ f5: '外資', t5: '投信', inst5: '外投' }[k]}5日 ${v > 0 ? '+' : ''}${numFmt(v)}`, signClass(v)];
   }
-  if (k === 'mg5' && D.margin) { const M = D.margin.s[id], L = D.margin.days.length; if (!M || M[0][L - 1] == null || !M[0][L - 6]) return null; const v = (M[0][L - 1] / M[0][L - 6] - 1) * 100; return [`融資5日 ${wlxSg(v)}%`, signClass(-v)]; }
+  if (k === 'mg5' && D.margin) { const M = D.margin.s[id], L = D.margin.days.length; if (!M || M[0][L - 1] == null || !M[0][L - 6]) return null; const v = (M[0][L - 1] / (M[0][L - 6] * Mk.capSh(id, D.margin.days[L - 6])) - 1) * 100; return [`融資5日 ${wlxSg(v)}%`, signClass(-v)]; }
   if (k === 'dt' && D.dt) { const s = D.dt.s[id], v = s && s[0][D.dt.days.length - 1]; return v == null ? null : [`當沖 ${v}%`, '']; }
   if (k === 'big' && D.tdcc) { const s = D.tdcc.s[id], W = D.tdcc.weeks.length; if (!s || s[0][W - 1] == null) return null; const v = s[0][W - 1], c = s[0][W - 2] != null ? v - s[0][W - 2] : null; return [`大戶 ${v.toFixed(1)}%${c == null ? '' : ` ${wlxSg(c)}`}`, c == null ? '' : signClass(Number(c.toFixed(1)))]; }
   if (k === 'temp' && D.temp) { const s = D.temp.stk.s[id]; return s ? [`溫度 ${s[0]}`, ''] : null; }

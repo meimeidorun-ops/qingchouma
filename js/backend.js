@@ -438,18 +438,20 @@ const BK = {
 };
 function bkHash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
 // 先顯示了舊資料、新資料晚點才回來時，發出 'bk-fresh' 事件（detail = key），畫面可以馬上換成新的。
+const bkStale = new Set();  // 剛剛給出去的是舊資料的那些 key（Api.daily 不要再把它存一份）
 function swr(key, ttlMs, raceMs, fetcher) {
   const c = BK.read(key);
   if (c && Date.now() - c.t < ttlMs && !twCrossedSession(c.t)) return Promise.resolve(c.d);
   let servedStale = false;
   const p = fetcher().then(d => {
     BK.write(key, d);
+    bkStale.delete(key);
     if (servedStale) window.dispatchEvent(new CustomEvent('bk-fresh', { detail: key }));
     return d;
   });
   if (!c) return p;
   p.catch(() => {});
-  return Promise.race([p, new Promise(r => setTimeout(() => { servedStale = true; r(c.d); }, raceMs))]).catch(() => c.d);
+  return Promise.race([p, new Promise(r => setTimeout(() => { servedStale = true; bkStale.add(key); r(c.d); }, raceMs))]).catch(() => { bkStale.add(key); return c.d; });
 }
 // 台股盤中（週一～五 09:00～13:35 台北時間）資料變動快，快取時間縮短。
 function twMarketOpen() {

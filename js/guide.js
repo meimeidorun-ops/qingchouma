@@ -9,12 +9,12 @@ const GUIDE_TABS = [
   ['rt', '即時', '今天的價格和走勢，往下滑有籌碼總覽。'],
   ['etf', 'ETF', '市價和實際價值差多少，還有配息。', 1],
   ['kline', 'K 線', '每一根代表一段時間的漲跌，紅漲綠跌。長按圖可以看那一天的數字。'],
-  ['inst', '法人買賣超', '外資、投信、自營商這三種大型機構，每天是買多還是賣多。'],
-  ['margin', '融資融券', '有多少人借錢買、有多少人借股票來賣。'],
-  ['branch', '分點', '哪些券商分公司今天買最多、賣最多。點名稱看它近 20 天的進出。'],
+  ['inst', '法人', '外資、投信、自營商這三種大型機構，每天是買多還是賣多。點四格其中一格，圖就換成它。'],
+  ['margin', '資券', '有多少人借錢買（融資）、有多少人借股票來賣（融券）。'],
+  ['branch', '分點', '哪些券商分公司買最多、賣最多。點一下看它近 20 天的進出。'],
   ['holders', '大戶', '持股很多的人，手上的比例變多還是變少。每週更新。'],
   ['revenue', '營收', '公司每個月做了多少生意。最下面可以跟同業比。'],
-  ['profit', '獲利', '公司每一季每股賺多少錢，最上面是現在的本益比高不高。'],
+  ['profit', '獲利', '公司每股賺多少錢、現在的本益比高不高、分析師怎麼看。'],
   ['div', '股利', '每年配多少、下次什麼時候除息、除息後幾天漲回來。'],
   ['news', '新聞', '這檔最近的新聞，點了開原文。'],
 ];
@@ -74,7 +74,7 @@ const GUIDE_TASKS = [
   ['edit', '整理清單', '自選 → 長按一檔，或右上 ⋯ → 編輯股票', () => { goHome(); if (getWatchlist().length) openGroupMenu(); }],
   ['list', '換排序、多看一個數字', '自選 → 清單左上角的「排序」', () => { goHome(); if (getWatchlist().length) openWlPanel(); }],
   ['report', '看今天大盤和族群強弱', '自選 → 右上盤後報告', () => openReport()],
-  ['people', '看是誰在買', '個股 → 法人買賣超', () => guideStock('inst')],
+  ['people', '看是誰在買', '個股 → 法人', () => guideStock('inst')],
   ['scale', '看現在貴不貴', '個股 → 獲利 → 最上面的本益比', () => guideStock('profit')],
   ['coin', '看公司生意好不好', '個股 → 營收', () => guideStock('revenue')],
   ['gift', '看配息', '個股 → 股利', () => guideStock('div')],
@@ -250,6 +250,7 @@ function openHelp(where) {
         <div class="hp-def"><b>大戶</b><span>每週一次，集保結算所公布後更新。</span></div>
       </div>
       <button class="modal-btn hp-again" id="help-again">重看一次使用介紹</button>
+      <p class="hint hp-foot">圖表使用 <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> Lightweight Charts™（Copyright © 2025 TradingView, Inc.，Apache 2.0 授權）。</p>
       <p class="hint hp-foot">資料來自證交所、櫃買中心、集保結算所等公開來源。只整理資料，不提供買賣建議，也不保證即時或完全正確，下單前請以券商為準。</p>`;
     $('#help-body').addEventListener('click', e => { const b = e.target.closest('[data-ht]'); if (b) GUIDE_TASKS[Number(b.dataset.ht)][3](); });
     $('#help-again').addEventListener('click', () => { guideLs('th_seen', ''); guideLs('th_on', '1'); guideWelcome(); });

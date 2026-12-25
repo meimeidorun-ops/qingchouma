@@ -21,8 +21,8 @@ async function buildInsight(id) {
     if (yoy != null) {
       if (yoy >= 50) { sc.fund += 2; pro.push(`最新月營收年增 ${sg(yoy)}%，成長非常強`); }
       else if (yoy >= 20) { sc.fund += 1; pro.push(`最新月營收年增 ${sg(yoy)}%`); }
-      else if (yoy <= -30) { sc.fund -= 2; con.push(`最新月營收年減 ${yoy}%，衰退明顯`); }
-      else if (yoy <= -10) { sc.fund -= 1; con.push(`最新月營收年減 ${yoy}%`); }
+      else if (yoy <= -30) { sc.fund -= 2; con.push(`最新月營收年減 ${Math.abs(yoy)}%，衰退明顯`); }
+      else if (yoy <= -10) { sc.fund -= 1; con.push(`最新月營收年減 ${Math.abs(yoy)}%`); }
     }
     if (hi >= 120) { sc.fund += 1; pro.push('月營收創歷史新高'); } else if (hi >= 24) { sc.fund += 1; pro.push(`月營收創 ${Math.floor(hi / 12)} 年新高`); }
     if (ytd != null && Math.abs(ytd) >= 10) (ytd > 0 ? neu : con).push(`今年累計營收年${ytd > 0 ? '增' : '減'} ${Math.abs(ytd)}%`);
@@ -33,7 +33,7 @@ async function buildInsight(id) {
       else if (pe > 35) { sc.val -= 1; con.push(`本益比 ${pe} 倍，偏高`); }
       else neu.push(`本益比 ${pe} 倍`);
     } else neu.push('近四季虧損或沒有本益比');
-    if (yld >= 5) { sc.val += 1; pro.push(`殖利率 ${yld}%，偏高`); }
+    if (yld >= 5) { sc.val += 1; pro.push(`殖利率 ${yld}%${V[10] ? '（含股票股利）' : ''}，偏高`); }
     if (pb > 8) { sc.val -= 1; con.push(`股價淨值比 ${pb} 倍，偏高`); } else if (pb > 0 && pb < 1) { sc.val += 1; pro.push(`股價淨值比 ${pb}，低於淨值`); }
   }
   const S = D.scores && D.scores.items[id];
@@ -58,16 +58,16 @@ async function buildInsight(id) {
   }
   const M = D.margin && D.margin.s[id];
   if (M && M[0]) {
-    const L = D.margin.days.length, m0 = M[0][L - 1], m5 = M[0][L - 6];
+    const L = D.margin.days.length, m0 = M[0][L - 1], sh = Mk.capSh(id, D.margin.days[L - 6]), m5 = M[0][L - 6] == null ? null : M[0][L - 6] * sh, cv = sh !== 1 ? '，已換算成減資或分割後的張數' : '';
     if (m0 != null && m5 >= 200) {
       const c = (m0 / m5 - 1) * 100;
-      if (c >= 10) { sc.chip -= 1; con.push(`融資 5 日增加 ${c.toFixed(1)}%（散戶追價、籌碼變亂）`); }
-      else if (c <= -8) { sc.chip += 1; pro.push(`融資 5 日減少 ${Math.abs(c).toFixed(1)}%（籌碼沉澱）`); }
+      if (c >= 10) { sc.chip -= 1; con.push(`融資 5 日增加 ${c.toFixed(1)}%（散戶追價、籌碼變亂${cv}）`); }
+      else if (c <= -8) { sc.chip += 1; pro.push(`融資 5 日減少 ${Math.abs(c).toFixed(1)}%（籌碼沉澱${cv}）`); }
     }
   }
   const DT = D.dt && D.dt.s[id];
   if (DT) {
-    const L = D.dt.days.length, r0 = DT[0][L - 1], b0 = DT[1][L - 1], b5 = DT[1][L - 6];
+    const L = D.dt.days.length, r0 = DT[0][L - 1], b0 = DT[1][L - 1], b5 = DT[1][L - 6] == null ? null : DT[1][L - 6] * Mk.capSh(id, D.dt.days[L - 6]);
     if (r0 >= 50) con.push(`當沖占比 ${r0}%，短線客很多、波動大`);
     if (b0 != null && b5 >= 200) { const c = (b0 / b5 - 1) * 100; if (c >= 10) { sc.chip -= 1; con.push(`借券賣出餘額 5 日增加 ${c.toFixed(0)}%（空方加碼）`); } else if (c <= -10) { sc.chip += 1; pro.push(`借券賣出 5 日回補 ${Math.abs(c).toFixed(0)}%`); } }
   }

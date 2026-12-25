@@ -46,7 +46,11 @@ async function ehPaint(stock) {
   const box = $('#etf-body');
   if (!box || !stock || !/^00/.test(stock.stock_id)) return;
   let D;
-  try { D = await ehLoad(); } catch (e) { return; }
+  try { D = await ehLoad(); } catch (e) {
+    const w = $('#eh-box');
+    if (w && currentStock === stock) { w.innerHTML = '<summary><span class="dim">成分股換股這次沒抓到　點這裡重試</span></summary>'; w.firstChild.onclick = ev => { ev.preventDefault(); ehPaint(stock); }; }
+    return;
+  }
   if (currentStock !== stock || !box.querySelector('.etf-card')) return;
   const old = $('#eh-box'); if (old) old.remove();
   box.querySelector('.etf-card').insertAdjacentHTML('afterend', ehHtml(stock.stock_id, D));

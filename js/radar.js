@@ -7,7 +7,7 @@ const Radar = { n: Number(localStorage.getItem('rd_n') || 5), steadyOnly: localS
 // 分點類型標籤（權證超跌反彈/branch_profile.py：大買後 2 天內倒貨率 ≥60% 隔日沖、≤30% 波段）
 function branchTypeTag(r) {
   if (!r.t) return '';
-  const color = r.t === '隔日沖' ? 'var(--down, #4caf50)' : r.t === '波段' ? 'var(--up, #ef5350)' : 'var(--text-dim, #999)';
+  const color = r.t === '隔日沖' ? 'var(--accent)' : r.t === '波段' ? '#7AA2F7' : 'var(--t3)';  // 不用紅綠：紅綠只留給漲跌、買賣超
   return ` <span style="font-size:12px;padding:1px 6px;border-radius:8px;border:1px solid ${color};color:${color}" title="大買後 2 天內倒貨率 ${Math.round((r.fr || 0) * 100)}%">${r.t}</span>`;
 }
 
