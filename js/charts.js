@@ -357,6 +357,8 @@ function renderKLine(container, priceRows, opts = {}) {
     marginRows: opts.showMargin ? marginRows : [], holdingRows: showHolding ? holdingRows : [], mainRows: opts.showMain ? mainRows : [], patterns, mainCost: mc, compact: PL });
   // 還原權息小標（2026-12-22）：主圖左上角，不佔高度
   if (opts.adjBadge) subs.push({ pane: 0, name: '還原價', val: opts.adjBadge });
+  // 2026-12-26（國際頁）：opts.topLab＝主圖左上角一行字（均線數字），跟十字線那根變；上面多留一點給它
+  if (opts.topLab) { subs.push({ pane: 0, name: '', val: opts.topLab }); candleSeries.priceScale().applyOptions({ scaleMargins: { top: 0.32, bottom: 0.1 } }); }
   if (PL || opts.hiLo || opts.adjBadge) { try { klOverlay(chart, container, candleSeries, priceRows, subs, opts); } catch (e) { /* 疊層失敗不影響 K 線 */ } }
   return chart;
 }
@@ -380,7 +382,7 @@ function klOverlay(chart, container, candle, rows, subs, opts) {
     const cur = { KD: 'kd', MACD: 'macd', RSI: 'rsi' }[s.name] || '';
     // 沒開指標時，第一個副圖（成交量）後面多一個「＋指標 ▾」，不用捲到圖下面找按鈕
     const add = noInd && k === 0 && opts.onIndicator ? `<span class="kl-pl-n kl-pl-add">＋指標 ▾${selHtml('')}</span>` : '';
-    el.innerHTML = `<span class="kl-pl-n">${s.sel && opts.onIndicator ? `${s.name} ▾${selHtml(cur)}` : s.name}</span><span class="kl-pl-v"></span>${add}`;
+    el.innerHTML = `${s.name ? '' : '<i hidden>'}<span class="kl-pl-n">${s.sel && opts.onIndicator ? `${s.name} ▾${selHtml(cur)}` : s.name}</span>${s.name ? '' : '</i>'}<span class="kl-pl-v"></span>${add}`;
     const sel = el.querySelector('select');
     if (sel) sel.addEventListener('change', () => opts.onIndicator(sel.value));
     lay.appendChild(el);

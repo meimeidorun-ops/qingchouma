@@ -18,7 +18,7 @@ const HEAT_SIZES = [['sqrt', '縮小差距'], ['cap', '真實市值'], ['money',
 const heatGet = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
 const heatSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 const heatSize = () => { const v = heatGet('heat_size', 'sqrt'); return HEAT_SIZES.some(x => x[0] === v) ? v : 'sqrt'; };
-const heatPct = (p, d = 2) => `${p > 0 ? '+' : ''}${p.toFixed(d)}%`;
+const heatPct = p => { const t = p.toFixed(1).replace('-0.0', '0.0'); return `${p > 0 && t !== '0.0' ? '+' : ''}${t}%`; };  // 一律一位小數；放不下就不寫（不拿掉 %）
 
 function heatColor(p) {
   if (p == null) return '#262c38';
@@ -62,7 +62,7 @@ function heatRow(id, name, q, d, dayYmd, asOf, exSet, shares) {
   if (q && q.px != null && q.ymd >= asOf) { px = q.px; pct = q.pct; money = q.money; }
   else if (d && dayYmd >= asOf) {
     px = d.close; pct = d.pct; money = d.money;
-    if (exSet.has(id)) { ex = true; pct = null; }   // 收盤檔的漲跌沒有扣股利，除權息當天會變假跌
+    if (pct == null && exSet.has(id)) ex = true;   // 2026-12-26 起收盤檔的漲跌已經跟參考價比；算不出來的才是空的
   }
   const last = px != null ? px : (d && d.close) || (q && q.px) || null;
   const sh = /^91/.test(id) ? null : shares[id];
@@ -95,23 +95,31 @@ function heatTile(r, x, y, w, h) {
     if (f2 >= 12) { two = 2; fs = f2; }
     else if (W >= 13 && nm.length <= 4 && units === nm.length && H >= nm.length * 14) { two = nm.length; fs = 12; }   // 很窄但夠高 → 直排
   }
-  if (fs < 12) { label = r.id; fs = 12; if (W < r.id.length * 7 + 1 || H < 14) label = ''; }
+  let st = '';
+  if (fs < 12) {   // 2026-12-26：放不下全名 → 前兩個字（原本退成代號，看不出是哪一檔）
+    fs = 12;
+    const s2 = [...nm].slice(0, 2).join('');
+    if (W >= units * 12 + 1 && H >= 14) label = nm;
+    else if (W >= 25 && H >= 14) label = s2;
+    else if (W >= 13 && H >= 28) { label = s2; two = 2; st = ';white-space:normal;width:13px;text-align:center'; }
+    else label = '';
+  }
   if (label) {
     fs = Math.floor(fs);
     let left = H - fs * 1.15 * (two || 1), ps = Math.max(12, Math.min(16, Math.floor(fs * 0.75)));
     let pt = r.ex ? '除息' : r.pct == null ? '—' : heatPct(r.pct);
-    if (pt.length * ps * 0.6 > W - 2) { ps = 12; if (r.pct != null) pt = heatPct(r.pct, 1); }
-    if (pt.length * ps * 0.6 > W - 1) pt = pt.replace('%', '');
+    if (pt.length * ps * 0.6 > W - 2) ps = 12;
     const showPct = left >= ps * 1.15 && pt.length * ps * 0.6 <= W;
     if (showPct) left -= ps * 1.15;
-    const showId = !two && label !== r.id && showPct && left >= 16 && W >= 44;
-    html = `<b style="font-size:${fs}px${two ? `;white-space:normal;word-break:break-all;text-align:center;width:${(two > 2 ? 1 : Math.ceil(units / 2)) * fs + 1}px` : ''}">${mkEsc(label)}</b>${showId ? `<i>${r.id}</i>` : ''}${showPct ? `<span style="font-size:${ps}px">${pt}</span>` : ''}`;
+    const showId = !two && label === nm && showPct && left >= 16 && W >= 44;
+    html = `<b style="font-size:${fs}px${st || !two ? st : `;white-space:normal;word-break:break-all;text-align:center;width:${(two > 2 ? 1 : Math.ceil(units / 2)) * fs + 1}px`}">${mkEsc(label)}</b>${showId ? `<i>${r.id}</i>` : ''}${showPct ? `<span style="font-size:${ps}px">${pt}</span>` : ''}`;
   }
   return `<div class="hm-t" data-id="${r.id}" title="${mkEsc(r.name)}（${r.id}）${r.pct == null ? '' : heatPct(r.pct)}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;width:${W.toFixed(1)}px;height:${H.toFixed(1)}px;background:${heatColor(r.pct)}">${html}</div>`;
 }
 
 // secs＝[{key, name, pct, extra, rows}]；回傳整張圖的 HTML
 function heatDraw(secs, W, H, tapHead) {
+  const HD = tapHead ? 22 : HEAT.HEAD;  // 點得到的標題高一點（感應區再往上下各多 3px）
   secs = secs.filter(s => s.rows.length);
   secs.forEach(s => { s.rows.sort((a, b) => b.w - a.w); s.sum = s.rows.reduce((t, r) => t + r.w, 0); });
   secs.sort((a, b) => (a.key === 'etf') - (b.key === 'etf') || b.sum - a.sum);
@@ -120,18 +128,18 @@ function heatDraw(secs, W, H, tapHead) {
   let areas = secs.map(s => s.sum / total * W * H), rects = [];
   for (let k = 0; k < 3; k++) {
     rects = heatSquarify(areas, 0, 0, W, H);
-    const head = rects.map(r => r[2] * HEAT.HEAD), K = Math.max(0.2, 1 - head.reduce((a, b) => a + b, 0) / (W * H));
+    const head = rects.map(r => r[2] * HD), K = Math.max(0.2, 1 - head.reduce((a, b) => a + b, 0) / (W * H));
     areas = secs.map((s, i) => s.sum / total * W * H * K + head[i]);
   }
   let html = '';
   secs.forEach((s, i) => {
-    const [x, y, w, h] = rects[i], iw = w - 2, ih = h - HEAT.HEAD - 2;
-    const cls = s.pct == null ? '' : signClass(s.pct);
-    const need = heatPct(s.pct || 0, 1).length * 7 + 5;   // 標題放不下：先縮成兩個字，再不行就不寫漲跌
+    const [x, y, w, h] = rects[i], iw = w - 2, ih = h - HD - 2;
+    const cls = s.pct == null ? '' : signClass(+s.pct.toFixed(1)) === 'flat' ? 'dim' : signClass(+s.pct.toFixed(1));
+    const need = heatPct(s.pct || 0).length * 7 + 5 + (tapHead ? 13 : 0);   // 標題放不下：先縮成兩個字，再不行就不寫漲跌
     const sn = s.name.length * 12 + need > iw ? s.name.slice(0, 2) : s.name;
-    const pct = s.pct == null || sn.length * 12 + need > iw + 2 ? '' : ` <span class="${cls}">${heatPct(s.pct, w > 100 ? 2 : 1)}</span>`;
-    html += `<div class="hm-h" ${tapHead ? `data-sec="${s.key}"` : ''} style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;width:${iw.toFixed(1)}px">${sn}${pct}${s.extra && w > 215 ? `<span class="dim">　${s.extra}</span>` : ''}</div>`;
-    heatSquarify(s.rows.map(r => r.w), x, y + HEAT.HEAD, iw, ih).forEach((c, j) => { html += heatTile(s.rows[j], c[0], c[1], c[2], c[3]); });
+    const pct = s.pct == null || sn.length * 12 + need > iw + 2 ? '' : ` <span class="${cls}">${heatPct(s.pct)}</span>`;
+    html += `<div class="hm-h" ${tapHead ? `data-sec="${s.key}" role="button"` : ''} style="left:${x.toFixed(1)}px;top:${(tapHead ? y - 3 : y).toFixed(1)}px;width:${iw.toFixed(1)}px">${sn}${pct}${tapHead && sn.length * 12 + (pct ? need : 14) <= iw ? '<u></u>' : ''}${s.extra && w > 235 ? `<span class="dim">　${s.extra}</span>` : ''}</div>`;
+    heatSquarify(s.rows.map(r => r.w), x, y + HD, iw, ih).forEach((c, j) => { html += heatTile(s.rows[j], c[0], c[1], c[2], c[3]); });
   });
   return `<div class="hm-map" style="width:${W}px;height:${H}px">${html}</div>`;
 }
@@ -192,30 +200,22 @@ async function heatWatch() {
 
 // ---------------------------------------------------------------- ② 全市場（排行選股 →「▦熱力圖」）
 let heatExtra = { at: 0, q: {} };  // 即時報價只涵蓋成交值前 700 檔，畫得到但不在裡面的另外補
-async function heatMarket() {
-  showScreen('screen-rank');
-  paintRankBars();
-  const box = $('#rk-list'), sum = $('#rk-summary'), seq = ++Rank.seq;
-  if (!box.querySelector('.hm-map')) box.innerHTML = '<div class="loading">載入中…</div>';
+const heatOps = () => `<div class="rk-s">${HEAT_SIZES.map(([v, l]) => `<button type="button" class="${v === heatSize() ? 'on' : ''}" data-hsize="${v}">${l}</button>`).join('')}</div>`;
+async function heatMarket(seq, soft) {
+  const box = $('#rk-list'), zoom = HEAT_NAME[Rank.heatSec] ? Rank.heatSec : null, key = rkKey();
+  if (!soft && box.dataset.key !== key) { if (box.querySelector('.hm-map')) box.classList.add('busy'); else { box.innerHTML = '<div class="rk-sk"><i class="big"></i></div>'; rkBar({ left: '&nbsp;' }); } }
   try {
-    const B = await heatBase();
+    const [B, P] = await Promise.all([heatBase(), rkPrices()]);
     if (!Object.keys(B.shares).length) throw new Error('市值資料抓不到');
-    const q = {};
-    let asOf = B.dayYmd, last = '', liveErr = false;
+    const q = {}, L = P.live;
+    let asOf = B.dayYmd;
     const put = (id, x) => { q[id] = x; if (x.ymd > asOf) asOf = x.ymd; };
-    try {
-      (await Mk.live()).forEach((x, id) => {
-        const ymd = String(x.date).replace(/-/g, '');
-        put(id, { px: x.close, pct: x.pct, money: x.money, ymd });
-        if (ymd + x.time > last) last = ymd + x.time;
-      });
-    } catch (e) { liveErr = true; }
+    if (L) L.forEach((x, id) => put(id, { px: x.close, pct: x.pct, money: x.money, ymd: x.date.replace(/-/g, ''), ex: x.ex }));
     const ids = [...B.day.keys()].filter(id => !/^(00|91)/.test(id) && B.shares[id]);
     const make = () => ids.map(id => Object.assign(heatRow(id, null, q[id], B.day.get(id), B.dayYmd, asOf, B.exSet, B.shares), { sec: heatSec(id, B.ind) }));
-    const zoom = Rank.heatSec && HEAT_NAME[Rank.heatSec] ? Rank.heatSec : null;
     const pick = all => all.filter(r => r.cap && (!zoom || r.sec === zoom)).sort((a, b) => b.cap - a.cap).slice(0, zoom ? HEAT.ZOOM : HEAT.TOP);
     let all = make(), show = pick(all);
-    if (!liveErr) {
+    if (L) {
       if (Date.now() - heatExtra.at > 2e4) heatExtra = { at: Date.now(), q: {} };
       const need = show.filter(r => !q[r.id] && !(r.id in heatExtra.q)).map(r => r.id);
       if (need.length) {
@@ -226,24 +226,27 @@ async function heatMarket() {
       for (const [id, x] of Object.entries(heatExtra.q)) if (x && !q[id]) { put(id, { px: x.price, pct: x.changePercent, money: (x.turnover || 0) / 1e6, ymd: x.date }); add = true; }
       if (add) { all = make(); show = pick(all); }
     }
-    if (seq !== Rank.seq || Rank.cat !== 'heat') return;
+    if (seq !== Rank.seq || Rank.cat !== 'heat' || (soft && rkHold())) return;
     heatWeights(show, heatSize(), 0);
     // 產業漲跌＝昨日市值加權（全部有當天報價的成分股）
     const agg = f => { let w = 0, s = 0; for (const r of all) if (r.cap && r.pct != null && f(r)) { const c = r.cap / (1 + r.pct / 100); w += c; s += c * r.pct; } return w ? s / w : null; };
-    const secs = (zoom ? [zoom] : HEAT_SECTORS.map(s => s[0])).map(key => {
-      const x = key === 'semi' ? agg(r => r.sec === 'semi' && r.id !== '2330') : null;
-      return { key, name: HEAT_NAME[key], rows: show.filter(r => r.sec === key), pct: agg(r => r.sec === key), extra: x == null ? '' : `不含台積電 ${heatPct(x)}` };
+    const secs = (zoom ? [zoom] : HEAT_SECTORS.map(s => s[0])).map(k => {
+      const x = k === 'semi' ? agg(r => r.sec === 'semi' && r.id !== '2330') : null;
+      return { key: k, name: HEAT_NAME[k], rows: show.filter(r => r.sec === k), pct: agg(r => r.sec === k), extra: x == null ? '' : `不含台積電 ${heatPct(x)}` };
     });
-    const W = Math.floor(Math.min(box.clientWidth || 360, 900)) - 12, H = Math.round(zoom ? Math.max(300, Math.min(W * 1.5, show.length * 3600 / W)) : Math.max(480, W > 600 ? W * 0.7 : W * 1.85));
+    const W = Math.floor(Math.min(box.clientWidth || 360, 900)) - 32, H = Math.round(zoom ? Math.max(300, Math.min(W * 1.5, show.length * 3600 / W)) : Math.max(480, W > 600 ? W * 0.7 : W * 1.85));
     const capAll = all.reduce((t, r) => t + (r.cap || 0), 0), tsm = all.find(r => r.id === '2330');
-    const day = `${asOf.slice(4, 6)}/${asOf.slice(6)}`;
-    const when = liveErr ? `⚠︎ 即時報價抓不到，收盤 ${B.dayDate.slice(5).replace('-', '/')}` : twMarketOpen() ? `即時 ${last.slice(8, 13)}` : `收盤 ${day}`;
-    sum.innerHTML = `${zoom ? `<button class="range-btn" data-hback="1">‹ 全部</button><b>${HEAT_NAME[zoom]}</b>` : ''}<span>市值前 ${show.length} 大：${heatCount(show)}</span><span>${when}</span>${zoom ? '' : '<span>點產業名稱放大</span>'}`;
-    box.innerHTML = heatDraw(secs, W, H, !zoom) +
-      heatFoot(`${heatSizeNote()}${tsm && tsm.cap && capAll ? `；台積電實際占全部市值約 ${(tsm.cap / capAll * 100).toFixed(0)}%` : ''}。產業漲跌＝市值加權（含沒畫出來的成分股），跟「類股」頁用成交值加權不同。灰色「—」＝當天沒有報價。不含 ETF、DR；市值用集保股數${B.sharesDate ? `（${B.sharesDate.slice(5).replace('-', '/')}）` : ''}估算。紅漲綠跌，只描述今天漲跌，不是資金流向或買賣建議。`);
+    rkBar({ left: `<b>${heatCount(show)}</b>`, right: P.txt, warn: P.warn });
+    box.innerHTML = `${heatDraw(secs, W, H, !zoom)}<div class="hm-foot"><div class="hm-lg">${[-5, -2.5, -1, 0, 1, 2.5, 5].map(p => `<span style="background:${heatColor(p)}">${p > 0 ? '+' : ''}${p}%</span>`).join('')}</div><div class="hm-note">市值前 ${show.length} 大。${heatSizeNote()}</div></div>`;
+    box.dataset.key = key; box.dataset.cat = 'heat'; box.classList.remove('busy');
+    Rank.at = Date.now();
+    Rank.res = { rows: [], extra: `${tsm && tsm.cap && capAll ? `台積電占全部市值約 ${(tsm.cap / capAll * 100).toFixed(0)}%，照真實比例畫，其他股票會小到看不見，所以預設縮小差距。` : ''}產業漲跌＝用市值加權（包含沒畫出來的），跟「族群」頁用成交值加權不同。灰色「—」＝當天沒有報價。不含 ETF、DR；市值用集保股數${B.sharesDate ? `（${mdTxt(B.sharesDate)}）` : ''}估算。` };
     HEAT.mk = secs.filter(s => s.rows.length).flatMap(s => s.rows).map(r => ({ stock_id: r.id, stock_name: r.name }));
   } catch (e) {
-    if (seq === Rank.seq) box.innerHTML = `<div class="error-msg can-retry">熱力圖暫時讀不到（${errText(e)}）</div>`;
+    if (seq !== Rank.seq || (soft && box.querySelector('.hm-map'))) return;
+    box.classList.remove('busy'); box.dataset.key = ''; Rank.res = null;
+    rkBar({ left: '&nbsp;' });
+    failLine(box, '熱力圖', () => openRank());
   }
 }
 
@@ -273,34 +276,13 @@ async function heatMarket() {
     heatWatch();
   }
 
-  // 排行
-  const _or = openRank;
-  openRank = function () {  // eslint-disable-line no-global-assign
-    const heat = Rank.cat === 'heat';
-    $('#screen-rank').classList.toggle('hm-rank', heat);
-    if (!heat) return _or.apply(this, arguments);
-    const quad = $('#rk-quad'); if (quad) quad.hidden = true;
-    return heatMarket();
-  };
-  const top = () => { const sc = $('#screen-rank .pf-scroll'); if (sc) sc.scrollTop = 0; };
-  const back = () => { Rank.heatSec = null; $('#rk-list').innerHTML = ''; top(); openRank(); };
-  $('#rk-cat').addEventListener('click', () => { Rank.heatSec = null; }, true);
-  $('#rk-summary').addEventListener('click', e => { if (e.target.closest('[data-hback]')) back(); });
-  $('#btn-rk-back').addEventListener('click', e => { if (Rank.cat === 'heat' && Rank.heatSec) { e.stopImmediatePropagation(); back(); } }, true);
+  // 排行：點產業名稱放大、點格子看個股（大小切換、返回在 rank.js）
   $('#rk-list').addEventListener('click', e => {
     if (Rank.cat !== 'heat') return;
-    const z = e.target.closest('[data-hsize]');
-    if (z) { heatSet('heat_size', z.dataset.hsize); openRank(); return; }
     const h = e.target.closest('[data-sec]');
-    if (h) { Rank.heatSec = h.dataset.sec; $('#rk-list').innerHTML = ''; top(); openRank(); return; }
+    if (h) { Rank.heatScroll = rkScroll().scrollTop; Rank.heatSec = h.dataset.sec; rkScroll().scrollTop = 0; openRank(); return; }
     const t = e.target.closest('.hm-t');
-    const s = t && (HEAT.mk || []).find(x => x.stock_id === t.dataset.id);
-    if (!s) return;
-    const sc = $('#screen-rank .pf-scroll');
-    Rank.scroll = sc ? sc.scrollTop : 0;
-    Rank.fromRank = true;   // 返回鍵沿用排行原本的處理：回到熱力圖（放大的產業也保留）
-    navStocks = HEAT.mk.slice();
-    openStock(s);
+    if (t && (HEAT.mk || []).some(x => x.stock_id === t.dataset.id)) rkOpen(t.dataset.id, HEAT.mk);
   });
   let rw = innerWidth;
   window.addEventListener('resize', () => {

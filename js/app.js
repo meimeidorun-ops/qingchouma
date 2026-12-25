@@ -1077,7 +1077,7 @@ function applyWatchlistSort(list, auto) {
   const order = new Map(list.map((s, i) => [s.stock_id, i]));
   const q = Backend.quotePeek(list) || {};
   const day = typeof Mk !== 'undefined' && Mk.cache.day && Mk.cache.day.data._map;  // 沒即時報價就用收盤檔
-  const pctOf = id => { const x = q[id]; if (x && wlOldQ(x.date)) return null; if (x && x.changePercent != null) return x.changePercent; const d = day && day.get(id); return d && d.pct != null ? d.pct : null; };
+  const pctOf = id => { const x = q[id]; if (x && wlOldQ(x.date)) return null; if (x && x.ex) return null; if (x && x.changePercent != null) return x.changePercent; const d = day && day.get(id); return d && d.pct != null ? d.pct : null; };
   const moneyOf = id => { const x = q[id]; if (x && x.turnover) return x.turnover; const d = day && day.get(id); return d && d.money ? d.money * 1e6 : null; };
   const last = 1e18;  // 沒資料的排最後
   const val = id => {
@@ -1308,11 +1308,11 @@ function wlFmt(v, big) { const x = Number(v.toFixed(2)); return numFmt(x, big ? 
 // 這檔的價格比清單裡最新的還舊（停牌、今天還沒成交、興櫃的舊收盤）→ 字變灰、漲跌改寫日期，不要當成今天的漲跌
 let wlNewest = '';
 const wlOldQ = date => !!date && !!wlNewest && String(date) < wlNewest;
-function wlPaintQuote(id, price, change, pct, live, date) {
+function wlPaintQuote(id, price, change, pct, live, date, ex) {
   const el = $(`#wl-quote-${id}`);
   if (!el) return false;
   const old = price != null && wlOldQ(date);
-  const key = price == null ? 'x' : `${price}|${change}|${pct}|${old}`;
+  const key = price == null ? 'x' : `${price}|${change}|${pct}|${old}|${ex || ''}`;
   if (el._k === key) return false;
   const was = el._p, p = el.firstElementChild, c = el.lastElementChild;
   el._k = key; el._p = price;
@@ -1321,6 +1321,7 @@ function wlPaintQuote(id, price, change, pct, live, date) {
   const big = price >= 500, d = Number((change || 0).toFixed(2)), r = Number((pct || 0).toFixed(2)), s = d > 0 ? '+' : '';
   p.textContent = wlFmt(price, big);
   if (old) { c.className = 'wl-change flat'; c.textContent = `${String(date).slice(-4, -2)}/${String(date).slice(-2)} 收盤`; return false; }
+  if (ex) { c.className = 'wl-change flat'; c.textContent = '今天除權'; return false; }  // 配股比率還沒公布，漲跌算不準就不寫
   c.className = `wl-change ${signClass(d)}`;
   c.innerHTML = `<span>${s}${wlFmt(d, big)}</span><b>${s}${r.toFixed(Math.abs(r) >= 10 ? 1 : 2)}%</b>`;
   return live && was != null && Math.abs(price / was - 1) >= 0.0015 ? [el, price > was] : false;
@@ -1342,7 +1343,7 @@ async function paintWatchlistQuotes(list, quotes, cachedOnly) {
   for (const s of list) {
     const q = quotes[s.stock_id];
     if (q && q.price != null) {
-      const h = wlPaintQuote(s.stock_id, q.price, q.change, q.changePercent, live, q.date);
+      const h = wlPaintQuote(s.stock_id, q.price, q.change, q.changePercent, live, q.date, q.ex);
       if (h) hits.push(h);
       continue;
     }
@@ -1416,7 +1417,7 @@ let hdrPx = { id: '', v: null };  // 右上角目前的股價（股利、殖利�
 function applyHeaderQuote(price, change, pct) {
   hdrPx = { id: currentStock && currentStock.stock_id, v: Number(price) };
   $('#dq-price').textContent = pxFmt(price);
-  $('#dq-change').textContent = `${change > 0 ? '+' : ''}${pxFmt(change, price)}　${pctFmt(pct)}`;
+  $('#dq-change').textContent = change == null ? '今天除權，漲跌待公告' : `${change > 0 ? '+' : ''}${pxFmt(change, price)}　${pctFmt(pct)}`;
   $('#dq-change').className = `dq-change ${signClass(change)}`;
   $('#dq-price').className = `dq-price ${signClass(change)}`;
 }
@@ -1921,7 +1922,7 @@ async function loadKline(silent = false) {
         pct = q.changePercent;
         // 今天剛除權息：報價的漲跌是跟參考價比的，K 線上面那行要一致
         const ref = q.price - q.change;
-        if (kd === klineData && kd.interval === '1d' && q.date === end.replace(/-/g, '') && Math.abs(last.close - q.price) < 0.011 && Math.abs(ref - prev.close) > Math.max(0.011, prev.close * 0.0005) && Math.abs((kd.refBy.get(end) || 0) - ref) > 0.011) { kd.refBy.set(end, ref); redrawKline(true); }
+        if (kd === klineData && q.change != null && kd.interval === '1d' && q.date === end.replace(/-/g, '') && Math.abs(last.close - q.price) < 0.011 && Math.abs(ref - prev.close) > Math.max(0.011, prev.close * 0.0005) && Math.abs((kd.refBy.get(end) || 0) - ref) > 0.011) { kd.refBy.set(end, ref); redrawKline(true); }
       }
     } catch (e) {
       console.warn('live quote fetch failed', e);
@@ -1982,6 +1983,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (document.hidden) return;
     if (hiddenAt && Date.now() - hiddenAt > 10 * 60e3 && !$('#modal').classList.contains('active')) {
       hiddenAt = 0;
+      try { sessionStorage.qc_back = JSON.stringify([(document.querySelector('.screen.active') || {}).id, Date.now()]); } catch (e) {}
       location.reload();
       return;
     }

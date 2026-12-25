@@ -14,7 +14,7 @@
 <script>
 // 版本號：每次改前端跟 sw.js 的 CACHE 一起 +1。所有 js/css 網址都帶這個版本，
 // 剛部署完 CDN 還沒全部換新時，才不會載到「新舊混在一起」的檔案（2026-10-13 發生過：新 radar.js 配舊 app.js → 載入失敗）。
-window.APP_V = '148';
+window.APP_V = '149';
 document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 </script>
 </head>
@@ -417,23 +417,28 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
   <section id="screen-global" class="screen">
     <div class="topbar">
       <button class="back-btn" id="btn-glb-back" aria-label="返回">‹</button>
-      <div class="title">國際盤・電子盤</div>
-      <div class="spacer"></div>
+      <div class="g-title"><div class="title">國際</div><div class="g-now" id="glb-now"></div></div>
+      <button type="button" class="g-i" id="btn-glb-i" aria-label="國際怎麼看"><span class="rk-i">i</span></button>
     </div>
     <div class="pf-scroll">
-      <div id="glb-warn"></div>
-      <div class="glb-hero" id="glb-hero"></div>
-      <div class="range-bar" id="glb-mode">
+      <div class="gt-grid" id="glb-tiles"></div>
+      <div id="glb-hero"></div>
+      <div class="kl-seg" id="glb-mode">
         <button class="range-btn" data-v="rt">走勢</button>
         <button class="range-btn" data-v="5">5分K</button>
         <button class="range-btn" data-v="D">日K</button>
         <button class="range-btn" data-v="W">週K</button>
       </div>
-      <div class="kl-info" id="glb-kl-info" style="display:none"></div>
-      <div class="chart-container" id="glb-chart" style="height:220px"></div>
-      <p class="hint" id="glb-chart-note" style="padding:4px 16px 8px">點下面任一列，上面換成那一個的走勢。</p>
+      <div class="chart-container" id="glb-chart"></div>
+      <div class="kl-seg" id="glb-grp">
+        <button class="range-btn" data-g="tw">台股</button>
+        <button class="range-btn" data-g="us">美股</button>
+        <button class="range-btn" data-g="fut">美股期</button>
+        <button class="range-btn" data-g="as">亞股</button>
+        <button class="range-btn" data-g="fx">匯率</button>
+        <button class="range-btn" data-g="adr">ADR</button>
+      </div>
       <div id="glb-body"></div>
-      <p class="hint" style="padding:0 16px 20px">資料：鉅亨網（台指期、美股指數、ADR、匯市）、Yahoo（美股期貨，約 5 分鐘一點）。每 20 秒更新，資訊整理非投資建議。</p>
     </div>
   </section>
 
@@ -508,13 +513,15 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
   <section id="screen-rank" class="screen">
     <div class="topbar">
       <button class="back-btn" id="btn-rk-back" aria-label="返回">‹</button>
-      <div class="title">排行選股</div>
-      <div class="spacer"></div>
+      <div class="title" id="rk-title">排行選股</div>
+      <div class="rk-seg" id="rk-seg"></div>
     </div>
     <div class="pf-scroll">
-      <div class="range-bar" id="rk-cat"></div>
-      <div class="range-bar" id="rk-sub"></div>
-      <div class="branch-summary" id="rk-summary"></div>
+      <div class="rk-tabs" id="rk-cat"></div>
+      <div class="rk-op" id="rk-sub"></div>
+      <button type="button" class="rk-ml" id="rk-ml" hidden></button>
+      <div class="rq-card" id="rk-quad" hidden></div>
+      <div class="rk-bar" id="rk-summary"></div>
       <div id="rk-list"></div>
     </div>
   </section>
@@ -574,7 +581,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js"></script>
 <script>
 // 載入順序有意義（共用全域）；新增 js 檔加在這個清單裡
-['icons', 'api', 'backend', 'indicators', 'kpattern', 'charts', 'kladj', 'app', 'tab-chips', 'tab-fundamental', 'divtab', 'sdog', 'import', 'portfolio', 'radar', 'market', 'taiex', 'mgratio', 'temp', 'etf', 'etfhold', 'tpcard', 'global', 'screener', 'news', 'notice', 'chipturn', 'sigstats', 'intramove', 'chipsum', 'wlextra', 'wltrend','panic', 'insight', 'peer', 'report', 'xiaoge', 'finnews', 'sectorquad', 'heatmap', 'homelist', 'mktcard', 'dtcard', 'backnav', 'company', 'guide', 'navbar', 'navback']
+['icons', 'api', 'backend', 'indicators', 'kpattern', 'charts', 'kladj', 'app', 'tab-chips', 'tab-fundamental', 'divtab', 'sdog', 'import', 'portfolio', 'radar', 'market', 'rank', 'taiex', 'mgratio', 'temp', 'etf', 'etfhold', 'tpcard', 'global', 'screener', 'news', 'notice', 'chipturn', 'sigstats', 'intramove', 'chipsum', 'wlextra', 'wltrend','panic', 'insight', 'peer', 'report', 'xiaoge', 'finnews', 'sectorquad', 'heatmap', 'homelist', 'mktcard', 'dtcard', 'backnav', 'company', 'guide', 'navbar', 'navback']
   .forEach(n => document.write('<script src="js/' + n + '.js?v=' + APP_V + '"><\/script>'));
 </script>
 <script>

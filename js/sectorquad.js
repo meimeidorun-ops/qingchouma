@@ -1,7 +1,7 @@
 // 族群輪動四象限（2026-12-03，前端 v101；許願池路線圖第 5 步）
 // 排行 →「類股」列表上方一條可收合的列（#rk-quad），展開是一張 SVG 散佈圖：
 //   Y＝族群 5 日漲跌（day.json pct5，用 20 日均成交值加權）
-//   X＝外資＋投信 5 日買賣超金額 ÷ 族群 5 日成交值（%）→ 大小族群可以放在同一張圖比
+//   X＝外資＋投信 5 日買賣超金額 ÷ 族群 5 日成交值（%；2026-12-26 改用真正這 5 天的成交值 day.json money5，原本用 20 日平均×5，爆量時會高估）→ 大小族群可以放在同一張圖比
 //   點大小＝20 日均成交值。只用「收盤後」資料（day.json＋inst.json 最後 5 天），不用盤中即時價，兩軸同一批交易日。
 // 專家小組定的口徑：自營不算（含避險）；產業 ≥3 檔且日均成交值合計 ≥15 億、概念 ≥3 檔；象限名稱中性，不畫軌跡；
 // 只描述已發生的事，不是買賣訊號。點一個點 → 下方資訊條＋「看成分股 ›」。
@@ -25,7 +25,7 @@ async function rqCompute(kind) {
   else for (const [id, code] of Object.entries(I.s)) { if (!members.has(code)) members.set(code, []); members.get(code).push(id); }
   const pts = [];
   for (const [code, ids] of members) {
-    let n = 0, w = 0, wp = 0, amt = 0, lead = null;
+    let n = 0, w = 0, w5 = 0, wp = 0, amt = 0, lead = null;
     for (const id of ids) {
       const d = day.get(id);
       if (!d || d.pct5 == null || !(d.money20 > 0) || !d.close) continue;   // 兩軸都要有資料才算（分子分母同一批股票）
@@ -33,11 +33,11 @@ async function rqCompute(kind) {
       let lots = 0;
       if (s) for (let i = L - N; i < L; i++) lots += ((s[0] && s[0][i]) || 0) + ((s[1] && s[1][i]) || 0);
       const avgPx = (d.close + d.close / (1 + d.pct5 / 100)) / 2;          // inst 沒有逐日收盤 → 用 5 日頭尾均價近似
-      n++; w += d.money20; wp += d.pct5 * d.money20; amt += lots * avgPx;  // 張×元＝千元
+      n++; w += d.money20; w5 += d.money5 != null ? d.money5 : d.money20 * N; wp += d.pct5 * d.money20; amt += lots * avgPx;  // 張×元＝千元
       if (!lead || d.money20 > lead.m) lead = { id, m: d.money20, name: d.name };
     }
     if (n < RQ_RULE.minN || (!con && w < RQ_RULE.minMoney20)) continue;
-    pts.push({ code, name: names[code] || code, n, y: wp / w, amt, x: amt / (w * N * 1000) * 100, money20: w,
+    pts.push({ code, name: names[code] || code, n, y: wp / w, amt, x: w5 > 0 ? amt / (w5 * 1000) * 100 : 0, money20: w,
       lead: lead && { name: lead.name || lead.id, share: lead.m / w * 100 } });
   }
   const instDay = inst.days[L - 1];
@@ -68,7 +68,9 @@ function rqSvg(res) {
   const order = [...pts].sort((a, b) => Math.hypot(b.px - cx, b.py - cy) - Math.hypot(a.px - cx, a.py - cy));
   const want = new Set(order.slice(0, RQ_RULE.labels).map(p => p.code));
   if (RQ.sel) want.add(RQ.sel);
-  const boxes = [], labels = [];
+  // 左右兩端的刻度字：上下哪一邊沒有圓點就放哪邊；族群名字也要避開它
+  const axY = x => [cy + 13, cy - 4, cy + 27].find(y => !pts.some(p => p.px + p.r > x && p.px - p.r < x + 42 && p.py + p.r > y - 11 && p.py - p.r < y + 3)) || cy + 13, axL = axY(4), axR = axY(W - 46);
+  const boxes = [[4, axL - 11, 42, 14], [W - 46, axR - 11, 42, 14]], labels = [];
   for (const p of [...pts].sort((a, b) => (b.code === RQ.sel) - (a.code === RQ.sel))) {
     if (!want.has(p.code)) continue;
     const t = rqShort(p.name), tw = t.length * 11 + 2, left = p.px > cx;   // 右半邊的點字放左邊（朝內）
@@ -89,17 +91,16 @@ function rqSvg(res) {
     <rect x="0" y="${cy}" width="${cx}" height="${H - cy}" fill="var(--down)" fill-opacity=".05"/>
     <line x1="0" y1="${cy}" x2="${W}" y2="${cy}" class="rq-axis"/><line x1="${cx}" y1="0" x2="${cx}" y2="${H}" class="rq-axis"/>
     ${corner(W - 4, 12, 'end', RQ_NAME.q1)}${corner(4, 12, 'start', RQ_NAME.q2)}${corner(4, H - 5, 'start', RQ_NAME.q3)}${corner(W - 4, H - 5, 'end', RQ_NAME.q4)}
-    <text x="${cx + 3}" y="${P - 2}" class="rq-ax">5日 +${yhi.toFixed(0)}%</text><text x="${cx + 3}" y="${H - P + 10}" class="rq-ax">−${ylo.toFixed(0)}%</text>
-    <text x="${W - 4}" y="${cy - 4}" text-anchor="end" class="rq-ax">法人買 ${xhi.toFixed(0)}%→</text><text x="4" y="${cy + 12}" class="rq-ax">←法人賣 ${xlo.toFixed(0)}%</text>
-    ${dots}${labels.join('')}</svg>`;
+    ${dots}
+    <text x="${cx + 3}" y="${P - 2}" class="rq-ax">+${yhi.toFixed(0)}%</text><text x="${cx + 3}" y="${H - P + 10}" class="rq-ax">−${ylo.toFixed(0)}%</text>
+    <text x="${W - 4}" y="${axR}" text-anchor="end" class="rq-ax">買 ${xhi.toFixed(0)}%</text><text x="4" y="${axL}" class="rq-ax">賣 ${xlo.toFixed(0)}%</text>
+    ${labels.join('')}</svg>`;
 }
 
 function rqInfo(p) {
-  if (!p) return '<div class="rq-info dim">點圖上的圓點看族群數字</div>';
-  const warn = p.lead && p.lead.share >= 50 ? `<br><span class="rq-warn">⚠︎ ${mkEsc(p.lead.name)} 占這族群成交值 ${p.lead.share.toFixed(0)}%，位置主要反映這一檔</span>` : '';
-  return `<div class="rq-info"><div><b>${mkEsc(p.name)}</b>（${p.n} 檔）<span class="rq-tag">${RQ_NAME[rqQuad(p)]}</span><br>
-    5日 <b class="${signClass(p.y)}">${rqPct(p.y)}</b>｜外資＋投信 5 日 <b class="${signClass(p.amt)}">${rqYi(p.amt)}</b>（占成交 ${rqPct(p.x)}）｜日均成交 ${numFmt(p.money20 / 100, 0)} 億${p.lead ? `｜最大 ${mkEsc(p.lead.name)} ${p.lead.share.toFixed(0)}%` : ''}${warn}</div>
-    <button class="rq-go" data-go="${mkEsc(p.code)}">看成分股 ›</button></div>`;
+  if (!p) return '<div class="rq-info dim">點圓點看是哪個族群</div>';
+  return `<div class="rq-info"><div><b>${mkEsc(p.name)}</b><span class="rq-tag">${RQ_NAME[rqQuad(p)]}</span><br>5 日 <b class="${signClass(p.y)}">${rqPct(p.y)}</b>　外資投信 <b class="${signClass(p.amt)}">${rqYi(p.amt)}</b>（占成交 ${rqPct(p.x)}）${p.lead && p.lead.share >= 50 ? `<br><span class="rq-warn">${mkEsc(p.lead.name)} 就占了成交的 ${p.lead.share.toFixed(0)}%，位置主要是它造成的</span>` : ''}</div>
+    <button type="button" class="rq-go" data-go="${mkEsc(p.code)}">看 ${p.n} 檔</button></div>`;
 }
 
 function rqSummary(res) {
@@ -110,7 +111,7 @@ function rqSummary(res) {
   const top = (q, k) => res.pts.filter(p => rqQuad(p) === q && !(p.lead && p.lead.share >= 70)).sort(dist).slice(0, k).map(p => rqShort(p.name)).join('、');
   const a = top('q1', 2), b = top('q3', 2), c = b ? '' : top('q2', 1);
   const parts = [a && `<span class="up">走強 ${mkEsc(a)}</span>`, b && `<span class="down">走弱 ${mkEsc(b)}</span>`, c && `<span class="dim">法人減碼 ${mkEsc(c)}</span>`].filter(Boolean);
-  return parts.join('｜') || '—';
+  return parts.join('') || '—';
 }
 
 function rqPaint() {
@@ -120,54 +121,41 @@ function rqPaint() {
   let off = false; try { off = localStorage.getItem('rq_off') === '1'; } catch (e) {}
   if (!show || off) { box.hidden = true; return; }
   box.hidden = false;
-  const res = RQ.res, open = rqOpen();
-  if (!res) { box.innerHTML = '<div class="rq-bar"><span>族群輪動四象限</span><span class="dim">載入中…</span></div>'; return; }
-  if (!res.pts.length) { box.innerHTML = '<div class="rq-bar"><span>族群輪動四象限</span><span class="dim">資料不足</span></div>'; return; }
+  const res = RQ.res, open = rqOpen(), bar = (h, a = '') => `<div class="rq-bar"${a}><span>5 日強弱</span>${h}</div>`;
+  if (RQ.err) { box.innerHTML = bar('<span class="dim">暫時抓不到，點這裡重試</span>', ' data-again="1" role="button"'); return; }
+  if (!res) { box.innerHTML = bar('<span class="dim">載入中…</span>'); return; }
+  if (!res.pts.length) { box.innerHTML = bar('<span class="dim">資料不足</span>'); return; }
   const sel = res.pts.find(p => p.code === RQ.sel) || null;
-  box.innerHTML = `<div class="rq-bar" data-tog="1"><span>輪動四象限</span><span class="rq-sum">${rqSummary(res)}</span><span class="rq-arw">${open ? '▴' : '▾'}</span></div>` +
-    (open ? `${rqSvg(res)}${rqInfo(sel)}<div class="rq-note" data-help="1">${res.from.slice(5)}～${res.to.slice(5)} 收盤・上下＝5 日漲跌、左右＝外資＋投信買賣超占成交值・點大＝成交值大${res.aligned ? '' : `・⚠︎ 法人到 ${res.to.slice(5)}、價格到 ${res.dayDate.slice(5)}`}<br>只描述已發生的事，不是買賣建議 <u>說明</u></div>` : '');
+  box.innerHTML = bar(`<span class="rq-sum">${rqSummary(res)}</span><span class="rq-arw${open ? ' up' : ''}"></span>`, ` data-tog="1" role="button" aria-expanded="${open}"`) +
+    (open ? `<div class="rq-ax-t"><span>${mdTxt(res.from)}～${mdTxt(res.to)}　上下＝漲跌　左右＝法人買賣</span><button type="button" class="rk-i" data-help="1" aria-label="說明">i</button></div>${rqSvg(res)}${rqInfo(sel)}${res.aligned ? '' : `<div class="rq-note">法人資料到 ${mdTxt(res.to)}、股價到 ${mdTxt(res.dayDate)}，日期不同</div>`}` : '');
 }
 
 async function rqLoad() {
   const kind = Rank.secKind === 'con' ? 'con' : 'ind';
   if (RQ.res && RQ.kind === kind && RQ.at && Date.now() - RQ.at < 5 * 60e3) return rqPaint();
-  RQ.kind = kind; RQ.res = null; rqPaint();
-  try { const res = await rqCompute(kind); if (RQ.kind === kind) { RQ.res = res; RQ.at = Date.now(); } }
-  catch (e) { RQ.res = { pts: [] }; }
-  rqPaint();
+  if (RQ.busy === kind) return;
+  RQ.busy = kind; if (RQ.kind !== kind) RQ.sel = null;
+  RQ.kind = kind; RQ.err = false; if (!RQ.res || RQ.res.kind !== kind) RQ.res = null; rqPaint();
+  try { const res = await rqCompute(kind); res.kind = kind; if (RQ.kind === kind) { RQ.res = res; RQ.at = Date.now(); } }
+  catch (e) { if (RQ.kind === kind && !RQ.res) { RQ.err = true; RQ.at = 0; } }
+  RQ.busy = '';
+  if (RQ.kind === kind) rqPaint();
 }
 
-(function () {
-  const list = $('#rk-list');
-  if (!list || typeof openRank !== 'function') return;
-  const box = document.createElement('div');
-  box.id = 'rk-quad'; box.className = 'rq-card'; box.hidden = true;
-  list.parentNode.insertBefore(box, list);
-  const orig = openRank;
-  openRank = async function () {
-    const show = Rank.cat === 'sector' && !Rank.secCode;
-    if (show) rqLoad(); else box.hidden = true;
-    return orig.apply(this, arguments);
-  };
-  box.addEventListener('click', e => {
-    const go = e.target.closest('[data-go]');
-    if (go) {
-      Rank.secCode = go.dataset.go; $('#rk-list').innerHTML = '';
-      const sc = $('#screen-rank .pf-scroll'); if (sc) sc.scrollTop = 0;
-      openRank(); return;
-    }
-    if (e.target.closest('[data-help]')) {
-      const t = '・上下：族群近 5 個交易日漲跌（用各股 20 日均成交值加權）<br>・左右：外資＋投信同 5 天買賣超金額 ÷ 族群 5 天成交值（%），大小族群可以放在一起比；金額用 5 日頭尾均價近似；不含自營商（含避險部位）<br>・只用收盤後資料，盤中不會變<br>・虛線框的點超出圖邊，貼在邊上<br>・產業：3 檔以上、日均成交值合計 15 億以上才列入；概念股 3 檔以上' +
-        (RQ.kind === 'con' ? '<br>・概念股是自訂名單，一檔可以在好幾個概念裡，點跟點不是互相獨立' : '') +
-        '<br>・四個角：同向走強（漲＋法人買）、漲價・法人減碼、同向走弱（跌＋法人賣）、回檔・法人承接';
-      showModal(`<div class="modal-title">族群輪動四象限</div><div class="dim" style="line-height:1.6">${t}</div>
-        <div class="dim" style="margin-top:8px">只描述近 5 日已發生的事。法人、融資這類籌碼訊號在一年回測裡沒有統計優勢，不能當進出場依據。</div>
-        <button class="modal-btn" id="rq-close" style="text-align:center;margin-top:10px">關閉</button>`);
-      $('#rq-close').addEventListener('click', closeModal);
-      return;
-    }
-    if (e.target.closest('[data-tog]')) { try { localStorage.setItem('rq_open', rqOpen() ? '0' : '1'); } catch (err) {} rqPaint(); return; }
-    const g = e.target.closest('g[data-code]');
-    if (g) { RQ.sel = RQ.sel === g.dataset.code ? null : g.dataset.code; rqPaint(); }
-  });
-})();
+$('#rk-quad').addEventListener('click', e => {
+  const go = e.target.closest('[data-go]');
+  if (go) return rkEnterSec(go.dataset.go);
+  if (e.target.closest('[data-again]')) { RQ.at = 0; return rqLoad(); }
+  if (e.target.closest('[data-help]')) {
+    showModal(`<div class="modal-title">族群 5 日強弱圖</div><p class="rk-hp a">最近 5 天，哪些族群一起漲、法人也在買；哪些一起跌、法人也在賣。</p>
+      <p class="rk-hp">上下＝5 日漲跌（成交多的股票影響大）。左右＝外資＋投信這 5 天買賣超，占族群成交值幾 %，大小族群可以放在一起比；不含自營商。圓點越大＝平常成交值越大。</p>
+      <p class="rk-hp">四個角：同向走強＝漲、法人買；漲價・法人減碼＝漲、法人賣；同向走弱＝跌、法人賣；回檔・法人承接＝跌、法人買。虛線的圓點超出圖外，貼在邊上。</p>
+      <p class="rk-hp">產業要 3 檔以上、平常一天成交 15 億以上才列。${RQ.kind === 'con' ? '概念股是自訂名單，一檔可以在好幾個概念裡。' : ''}只描述已經發生的事；法人買賣在 10 年回測裡沒有統計優勢，不能當買賣依據。</p>
+      <button class="modal-btn sh-no" id="rq-close">關閉</button>`);
+    $('#rq-close').onclick = closeModal;
+    return;
+  }
+  if (e.target.closest('[data-tog]')) { rkLs('rq_open', rqOpen() ? '0' : '1'); rqPaint(); return; }
+  const g = e.target.closest('g[data-code]');
+  if (g) { RQ.sel = RQ.sel === g.dataset.code ? null : g.dataset.code; rqPaint(); }
+});

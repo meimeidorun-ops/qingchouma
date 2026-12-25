@@ -64,6 +64,22 @@ async function cnyesGet(path, ms = 6000) {
   }
 }
 const twTime = sec => { const s = new Date((sec + 28800) * 1000).toISOString(); return { date: s.slice(0, 10), ymd: s.slice(0, 10).replace(/-/g, ''), hms: s.slice(11, 19) }; };
+// 2026-12-26：除權息當天，鉅亨的「昨收、漲跌」沒有扣掉股利（6231 除權那天寫 −1.40%，其實是 +0.48%）→ 改跟參考價比。
+// 參考價＝(昨收 − 現金 ＋ 現增率 × 認購價) ÷ (1 ＋ 配股率 ＋ 現增率)，比率來自交易所預告（mk/notice.json）。
+// 回傳參考價；不是除權息日＝null；當天除權但還沒公告比率＝0（算不出來，不要亂寫漲跌）
+function exRef(id, date, prev) {
+  const N = typeof Mk !== 'undefined' && Mk.cache.notice && Mk.cache.notice.data, d = String(date || '');
+  if (!N || !N.exdiv || !(prev > 0)) return null;
+  const ymd = d.length === 8 ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : d, of = N.ref && N.ref[ymd] && N.ref[ymd][id];
+  if (of) return of;   // 交易所公布的參考價（收盤後才有）
+  if (!N._ex) N._ex = new Map(N.exdiv.map(x => [x[0] + x[1], x]));
+  const x = N._ex.get(ymd + id);
+  if (!x) return null;
+  const [, , , typ, cash, sr, cr, cp] = x;
+  if (/權/.test(typ) ? !(sr > 0 || cr > 0) || (cr > 0 && !(cp > 0)) : !(cash > 0)) return 0;
+  const v = (prev - (cash || 0) + (cr || 0) * (cp || 0)) / (1 + (sr || 0) + (cr || 0));
+  return v > 0 ? Math.floor(v * 100 + 1e-6) / 100 : 0;  // 交易所是無條件捨去到分
+}
 async function cnyesQuotes(stocks) {
   const ids = [...new Set(stocks.map(s => s.stock_id))];
   const chunks = [];
@@ -93,6 +109,8 @@ async function cnyesQuotes(stocks) {
         open: d['19'], high: d['12'], low: d['13'], vol: d['200013'],
         date: t.ymd, time: t.hms, name: d['200009'], src: 'cnyes', limitUp: d['75'], limitDown: d['76'], turnover: d['200067'],
       };
+      const rf = exRef(id, t.ymd, d['21']);
+      if (rf) { const q = out[id]; q.prevClose = rf; q.change = q.price - rf; q.changePercent = q.change / rf * 100; } else if (rf === 0) Object.assign(out[id], { prevClose: null, change: null, changePercent: null, ex: '除權' });
     }
   }));
   if (fails && fails === chunks.length) throw new Error('cnyes 全部失敗');

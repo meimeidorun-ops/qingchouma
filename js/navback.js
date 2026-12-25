@@ -58,3 +58,12 @@ document.addEventListener('click', e => {
   m.textContent = '重新載入中…';
   go();
 });
+
+// 2026-12-26：在背景放超過 10 分鐘回來會整頁重開（app.js onResume）→ 開回原本那一頁，不要跳回自選
+window.addEventListener('load', () => {
+  let b = null;
+  try { b = JSON.parse(sessionStorage.qc_back || 'null'); sessionStorage.removeItem('qc_back'); } catch (e) {}
+  if (!b || Date.now() - b[1] > 30000) return;
+  const go = { 'screen-global': () => openGlobal(), 'screen-index': () => openIndex(), 'screen-rank': () => openRank() }[b[0]];
+  if (go && document.querySelector('#screen-home.active')) go();
+});

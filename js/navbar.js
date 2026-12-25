@@ -64,7 +64,7 @@ const NAV_SCREENS = { 'screen-home': 'home', 'screen-index': 'index', 'screen-ra
     else if (k === 'rank') {
       Rank.cat = localStorage.getItem('rk_cat') || Rank.cat || 'up';
       Rank.secCode = null; Rank.heatSec = null;
-      $('#rk-list').innerHTML = '';
+      rkLeaveRep(); Rank.fromRank = false; rkScroll().scrollTop = 0;
       openRank();
     } else if (k === 'more') openMore();
     window.scrollTo({ top: 0 });
