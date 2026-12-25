@@ -51,6 +51,8 @@
     if (on && sinp) setTimeout(() => sinp.focus(), 30);
     if (!on && sinp && sinp.value) { sinp.value = ''; sinp.dispatchEvent(new Event('input')); }  // 不然結果還蓋在清單上
   }
+  const cancel = document.getElementById('search-cancel');
+  if (cancel) cancel.addEventListener('click', () => { if (sinp) sinp.blur(); setSearch(false); });
   if (sinp) sinp.addEventListener('blur', () => {
     setTimeout(() => { if (!sinp.value.trim() && document.activeElement !== sinp) setSearch(false); }, 200);
   });

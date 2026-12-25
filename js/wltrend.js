@@ -57,14 +57,12 @@ async function wlPaintTrend() {
   const items = $$('#watchlist .wl-item');
   const off = (() => { try { return localStorage.getItem('wlt_off') === '1'; } catch (e) { return false; } })();
   document.body.classList.toggle('wlt-off', off);
-  if (head) head.hidden = off || !items.length;
+  if (head) head.hidden = !items.length;  // 表頭還有排序，關掉小格子時也要留著
   if (off || !items.length) return;
   let inst, day;
   try { inst = await Mk.load('inst'); day = await Mk.dayMap(); } catch (e) { return; }
   const key = inst.updated + '|' + (inst.days || []).length;
   if (!wltCache || wltCache.key !== key) wltCache = { key, map: new Map(), date: (inst.days || [])[inst.days.length - 1] || '' };
-  const hd = $('#wl-head-date');
-  if (hd && wltCache.date) hd.textContent = `法人 ${wltCache.date.slice(5).replace('-', '/')}`;
   for (const el of $$('#watchlist .wl-item')) {
     const id = el.dataset.id;
     let box = el.querySelector('.wl-trend');
@@ -81,13 +79,23 @@ async function wlPaintTrend() {
   }
 }
 
-// 點表頭最左邊「?」看口徑說明
+// 點表頭「1日 5日 20日」看口徑說明，順便說明清單上其他標籤
 document.addEventListener('click', ev => {
   if (!ev.target.closest('#wl-head-help')) return;
   showModal(`<div class="modal-title">1日／5日／20日 小格子</div>
     <p class="md-p">最近 1、5、20 個交易日，<b>外資＋投信</b>合起來買超還是賣超，跟這檔平常的成交量比。</p>
-    <div class="md-legend"><span class="wlt-box up big">買</span>大買<span class="wlt-box up">買</span>小買<span class="wlt-box">—</span>中立<span class="wlt-box down">賣</span>小賣<span class="wlt-box down big">賣</span>大賣</div>
-    <details class="md-more"><summary>怎麼算的</summary>
+    <div class="md-legend"><span class="wlt-box up big">大<br>買</span><span class="wlt-box up">小<br>買</span><span class="wlt-box">中<br>立</span><span class="wlt-box down">小<br>賣</span><span class="wlt-box down big">大<br>賣</span><span class="md-na">「—」是 ETF 等不判斷的</span></div>
+    <div class="sh-g">其他標籤</div>
+    <div class="wl-lgd">
+      <b class="gold">77</b><span>評分，0～100。成交值前 350 大裡的排名，不是推薦</span>
+      <span class="nf-tag info">1/5除息</span><span>10 天內要除權息</span>
+      <span class="nf-tag bad">處置</span><span>被限制交易，撮合變慢</span>
+      <span class="nf-tag warn">注意</span><span>交易所公布，近期漲跌或成交量比較大</span>
+      <span class="wl-turn">投信轉買</span><span>投信前 3 天都賣，最新一天轉成買（外資看前 5 天）</span>
+      <i class="wl-pinbar"></i><span>左邊有金線＝釘選，永遠在最上面</span>
+      <span class="wl-live warn">量增</span><span>盤中成交值是平常的 2.5 倍以上</span>
+    </div>
+    <details class="md-more"><summary>小格子怎麼算的</summary>
       <p class="md-p">買賣超張數 ÷（近 20 日平均成交量 × 天數）：<br>1日：8% 以上小買、25% 以上大買<br>5日：4% 以上小買、12% 以上大買<br>20日：3% 以上小買、10% 以上大買<br>賣的方向相同；合計不到 30 張算中立。</p>
       <p class="md-p">不含自營商（多是避險）。ETF、DR 不判斷，顯示「—」。投信調整 ETF 成分股時，可能出現假的大買或大賣。</p></details>
     <p class="hint">收盤後的資料，晚上更新，盤中不會變。只描述籌碼，不是買賣建議。</p>

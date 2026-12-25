@@ -483,6 +483,19 @@ function noteMarketClosed(quotes) {
   if (!twMarketOpen() || m < 555 || vals.length < 10) return;  // 2026-12-24：3 → 10 檔（少數冷門股都還沒成交不代表休市）
   try { localStorage.setItem('tw_closed_day', today); } catch (e) {}
 }
+// 2026-12-25（v145）：主要看加權指數——開盤後它每 5 秒都在動，09:15 過後日期還不是今天＝今天休市（國定假日、颱風天）。
+// 原本只靠清單報價，而且要 ≥10 檔才算，「我的持股」這種小清單在休市日會一直紅字說「不是最新」。看到今天的日期就取消。
+function noteIndexDay(ymd) {
+  const n = new Date(Date.now() + 8 * 3600e3), d = n.getUTCDay(), m = n.getUTCHours() * 60 + n.getUTCMinutes();
+  const today = n.toISOString().slice(0, 10).replace(/-/g, '');
+  if (!ymd || d === 0 || d === 6) return false;
+  try {
+    const was = localStorage.getItem('tw_closed_day') === today;
+    if (ymd === today) { if (was) localStorage.removeItem('tw_closed_day'); return was; }
+    if (m >= 555 && !was) { localStorage.setItem('tw_closed_day', today); return true; }
+  } catch (e) {}
+  return false;  // true＝開市／休市的判斷有變，畫面要重寫
+}
 // 快取是在「今天開盤前 / 收盤前」存的，而現在已經過了那個時間點 → 視為過期（避免收盤後還看到盤中價）。
 function twCrossedSession(savedAt) {
   const tw = t => new Date(t + 8 * 3600e3);

@@ -1,6 +1,6 @@
 // 手機的「返回」手勢（2026-12-24，v144）：iPhone 從左邊緣往右滑、Android 返回鍵 → 關掉最上面那一層，不是離開 App。
 // 做法：畫面每深一層，瀏覽紀錄就多墊一格（history.state.q＝墊到第幾格）；按返回時消耗一格，依序關掉
-//   彈窗 → 設定頁 → 首頁搜尋框 → 目前畫面左上角的 ‹（各頁原本的返回邏輯不動，等於幫使用者按那顆鈕）。
+//   彈窗 → 設定頁 → 編輯清單 → 首頁搜尋框 → 目前畫面左上角的 ‹（各頁原本的返回邏輯不動，等於幫使用者按那顆鈕）。
 // 用畫面上的 ‹ 返回時不動瀏覽紀錄，多出來的格子下次再用；回到首頁還有剩就一路退掉。
 // 本檔要最後載入。另外：讓鍵盤（Enter）也能點清單列。
 {
@@ -13,7 +13,7 @@
     if (cur === 'screen-home') path.length = 1;
     else if (i >= 0) path.length = i + 1;
     else path.push(cur);
-    return path.length - 1 + ['#modal.active', '#settings-panel.active', '#screen-home.active.search-open'].filter(s => document.querySelector(s)).length;
+    return path.length - 1 + ['#modal.active', '#settings-panel.active', '#screen-home.active.search-open', '#screen-home.active.wl-editing'].filter(s => document.querySelector(s)).length;
   };
   const sync = () => {
     for (let n = at() + 1, to = need(); n <= to; n++) { try { history.pushState({ q: n }, ''); } catch (e) { return; } }
@@ -22,6 +22,7 @@
   const backOnce = () => {
     if ($('#modal').classList.contains('active')) return closeModal();
     if ($('#settings-panel').classList.contains('active')) return $('#settings-panel').classList.remove('active');
+    if (document.querySelector('#screen-home.active.wl-editing')) return wlEditClose();
     if (document.querySelector('#screen-home.active.search-open')) return $('#home-tools [data-k="search"]').click();
     const b = document.querySelector('.screen.active .back-btn');
     if (b) b.click();

@@ -14,7 +14,7 @@
 <script>
 // 版本號：每次改前端跟 sw.js 的 CACHE 一起 +1。所有 js/css 網址都帶這個版本，
 // 剛部署完 CDN 還沒全部換新時，才不會載到「新舊混在一起」的檔案（2026-10-13 發生過：新 radar.js 配舊 app.js → 載入失敗）。
-window.APP_V = '144';
+window.APP_V = '145';
 document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 </script>
 </head>
@@ -24,15 +24,16 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
   <!-- ================= HOME ================= -->
   <section id="screen-home" class="screen active">
     <div class="topbar">
-      <div class="title">輕籌碼</div>
+      <div class="ttl"><div class="title">輕籌碼</div><button type="button" class="wl-st" id="wl-updated" data-state="load"><i></i><span>更新中</span></button></div>
       <div class="spacer"></div>
       <button class="icon-btn" id="btn-rank" aria-label="全市場排行">📊</button>
       <button class="icon-btn" id="btn-radar" aria-label="權證分點雷達">🎯</button>
-      <button class="icon-btn" id="btn-portfolio" aria-label="我的持股">💼</button>
+      <button class="icon-btn" id="btn-portfolio" aria-label="持股損益">💼</button>
       <button class="icon-btn" id="btn-settings" aria-label="設定">⚙</button>
     </div>
     <div class="search-box">
-      <input type="text" id="search-input" placeholder="輸入名稱或代號，例如 台積電、2330" autocomplete="off">
+      <input type="text" id="search-input" placeholder="輸入名稱或代號，例如 台積電、2330" autocomplete="off" enterkeyhint="search" aria-label="搜尋股票">
+      <button type="button" id="search-cancel">取消</button>
     </div>
     <div class="search-results" id="search-results"></div>
 
@@ -49,19 +50,17 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
       <div class="group-tabs" id="group-tabs"></div>
       <button class="icon-btn" id="btn-group-menu" aria-label="管理清單">⋯</button>
     </div>
-    <div class="wl-bar">
-      <button class="wl-sort" id="wl-sort" title="切換排序">排序：分數 高→低</button>
-      <button class="wl-sort" id="wl-score-mode" title="切換評分版本">評分：積極</button>
-      <button class="wl-sort" id="wl-extra" title="清單多顯示一個籌碼數字">多顯示：無</button>
-      <div class="wl-updated" id="wl-updated"></div>
+    <div class="wl-scroll" id="wl-scroll">
+      <div class="wl-top" id="wl-top" hidden></div>
+      <div class="wl-head" id="wl-head" hidden>
+        <button type="button" class="wlh-sort" id="wl-sort" aria-haspopup="dialog"><span></span></button>
+        <button type="button" class="wlh-trend" id="wl-head-help" aria-label="1日、5日、20日小格子是什麼意思"><span>1日</span><span>5日</span><span>20日</span></button>
+        <button type="button" class="wlh-right" id="wl-head-chg" aria-label="照漲跌排">漲跌</button>
+      </div>
+      <div class="watchlist" id="watchlist"></div>
+      <div class="wl-foot" id="wl-foot"><div id="wl-foot-t"></div>
+        <div class="guest-note" id="guest-note" hidden>清單只存在這支手機。<button type="button" data-ge="help">使用說明</button><button type="button" data-ge="login">有密碼，登入同步</button></div></div>
     </div>
-    <div class="guest-note" id="guest-note" hidden>清單只存在這支手機。<button type="button" data-ge="help">使用說明</button><button type="button" data-ge="login">有密碼，登入同步</button></div>
-    <div class="wl-head" id="wl-head" hidden>
-      <div class="wlh-left">自選股 <span id="wl-head-date" class="wlh-date"></span> <button type="button" id="wl-head-help" class="wlh-help" aria-label="小格子是什麼意思">?</button></div>
-      <div class="wlh-trend"><span>1<br>日</span><span>5<br>日</span><span>20<br>日</span></div>
-      <div class="wlh-right">股價<br>漲跌</div>
-    </div>
-    <div class="watchlist" id="watchlist"></div>
   </section>
 
   <!-- ================= DETAIL ================= -->
@@ -340,7 +339,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
   <section id="screen-portfolio" class="screen">
     <div class="topbar">
       <button class="back-btn" id="btn-pf-back" aria-label="返回">‹</button>
-      <div class="title">我的持股</div>
+      <div class="title">持股損益</div>
       <div class="spacer"></div>
       <button class="icon-btn" id="btn-pf-settings" aria-label="計畫規則">⚙</button>
       <button class="icon-btn" id="btn-pf-add" aria-label="新增買進">＋</button>
@@ -552,7 +551,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
       <div class="set-card">
         <label for="backend-token-input">擁有者密碼<small>一般使用免填</small></label>
         <input type="password" id="backend-token-input" placeholder="貼上密碼" autocomplete="off">
-        <p class="hint" id="backend-token-hint">填了會同步自選清單、預估 EPS 和「我的持股」。每台手機或電腦填一次，只存在這台裝置；清空再儲存就是登出。</p>
+        <p class="hint" id="backend-token-hint">填了會同步自選清單、預估 EPS 和「持股損益」。每台手機或電腦填一次，只存在這台裝置；清空再儲存就是登出。</p>
         <details class="set-more"><summary>進階：FinMind 資料授權碼<small>免填</small></summary>
           <input type="text" id="token-input" placeholder="貼上 FinMind Token" autocomplete="off" aria-label="FinMind 資料授權碼">
           <p class="hint">不填也能用（每小時 300 次）。查很多檔、常看到「載入失敗」時，到 finmindtrade.com 免費註冊拿授權碼，可以提高到每小時 600 次。</p>
@@ -585,7 +584,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js"></script>
 <script>
 // 載入順序有意義（共用全域）；新增 js 檔加在這個清單裡
-['icons', 'api', 'backend', 'indicators', 'kpattern', 'charts', 'kladj', 'app', 'tab-chips', 'tab-fundamental', 'divtab', 'sdog', 'import', 'portfolio', 'radar', 'market', 'taiex', 'mgratio', 'temp', 'etf', 'etfhold', 'tpcard', 'global', 'screener', 'news', 'notice', 'chipturn', 'sigstats', 'intramove', 'chipsum', 'wlextra', 'wltrend','panic', 'insight', 'peer', 'report', 'xiaoge', 'finnews', 'sectorquad', 'heatmap', 'mktcard', 'dtcard', 'backnav', 'guide', 'navbar', 'navback']
+['icons', 'api', 'backend', 'indicators', 'kpattern', 'charts', 'kladj', 'app', 'tab-chips', 'tab-fundamental', 'divtab', 'sdog', 'import', 'portfolio', 'radar', 'market', 'taiex', 'mgratio', 'temp', 'etf', 'etfhold', 'tpcard', 'global', 'screener', 'news', 'notice', 'chipturn', 'sigstats', 'intramove', 'chipsum', 'wlextra', 'wltrend','panic', 'insight', 'peer', 'report', 'xiaoge', 'finnews', 'sectorquad', 'heatmap', 'homelist', 'mktcard', 'dtcard', 'backnav', 'guide', 'navbar', 'navback']
   .forEach(n => document.write('<script src="js/' + n + '.js?v=' + APP_V + '"><\/script>'));
 </script>
 <script>

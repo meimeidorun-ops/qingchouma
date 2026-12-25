@@ -10,7 +10,7 @@ function noticeFlags(n, id) {
   if (t && !p) out.push({ cls: 'warn', short: '注意', text: `注意股 ${t[2].slice(5)}${t[1] > 1 ? `（累計 ${t[1]} 次）` : ''}`, tip: t[3] });
   const today = twDateStr();
   const ex = n.exdiv.find(x => x[1] === id && x[0] >= today);
-  if (ex) out.push({ cls: 'info', short: `除${ex[3]}`, text: `${ex[0].slice(5).replace('-', '/')} 除${ex[3]}${ex[4] ? `｜現金 ${+Number(ex[4]).toFixed(3)} 元` : ''}`, tip: '除權息當天開盤參考價會扣掉股利。' });
+  if (ex) out.push({ cls: 'info', ex: ex[0], short: `${Number(ex[0].slice(5, 7))}/${Number(ex[0].slice(8))}除${ex[3]}`, text: `${ex[0].slice(5).replace('-', '/')} 除${ex[3]}${ex[4] ? `｜現金 ${+Number(ex[4]).toFixed(3)} 元` : ''}`, tip: '除權息當天開盤參考價會扣掉股利。' });
   return out;
 }
 
@@ -38,13 +38,16 @@ async function paintDetailFlags(stock) {
 async function noticePaintWatchTags() {
   try {
     const n = await Mk.load('notice');
+    const soon = new Date(Date.now() + 8 * 3600e3 + 10 * 864e5).toISOString().slice(0, 10);
     for (const el of $$('#watchlist .wl-item')) {
-      const f = noticeFlags(n, el.dataset.id);
-      let tag = el.querySelector('.nf-tag');
-      if (!f.length) { if (tag) tag.remove(); continue; }
-      if (!tag) { tag = document.createElement('span'); el.querySelector('.wl-code').appendChild(tag); }
-      tag.className = `nf-tag ${f[0].cls}`;
-      tag.textContent = f[0].short;
+      // 2026-12-25：原本只顯示第一個，「注意」會蓋掉快要除息的 → 依 處置、除權息（10 天內）、注意 排，放得下就都顯示
+      const f = noticeFlags(n, el.dataset.id).filter(x => !x.ex || x.ex <= soon).sort((a, b) => 'bad info warn'.indexOf(a.cls) - 'bad info warn'.indexOf(b.cls));
+      const sig = f.map(x => x.short).join();
+      if ((el.dataset.nf || '') === sig) continue;
+      el.dataset.nf = sig;
+      el.querySelectorAll('.nf-tag').forEach(x => x.remove());
+      const code = el.querySelector('.wl-code');
+      f.forEach(x => { const t = document.createElement('span'); t.className = `nf-tag ${x.cls}`; t.textContent = x.short; code.appendChild(t); });
     }
   } catch (e) { /* 不影響清單 */ }
 }

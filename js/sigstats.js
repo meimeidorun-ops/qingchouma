@@ -9,7 +9,7 @@ function sigStatsLoad() {
   if (!sigsP) sigsP = Mk.load('sig_stats').then(d => (SigS = d)).catch(() => { sigsP = null; return null; });
   return sigsP;
 }
-const sigBase = sig => sig.key.replace(/\d+$/, '');              // instUp3 → instUp、rev11410 → rev
+const sigBase = sig => sigKey(sig.key);              // instUp3 → instUp、rev11410 → rev（pe15 不變，app.js）
 const sigRec = k => (SigS && SigS.sigs && SigS.sigs[k]) || null;
 const sigOk = k => { const r = sigRec(k); return !SigS || !r ? null : !!r.ok; };  // null＝還不知道
 function sigYears() {
@@ -116,7 +116,7 @@ if (typeof turnShort === 'function') {
   turnShort = function (r) {
     const s = _ts.apply(this, arguments);
     if (!s || !SigS) return s;
-    const shown = s.txt === '資減漲' ? ['turn_mg'] : turnKeys(r).filter(k => k !== 'turn_mg');
+    const shown = s.txt === '融資減' ? ['turn_mg'] : turnKeys(r).filter(k => k !== 'turn_mg');
     return shown.length && shown.every(k => sigOk(k) === false) ? Object.assign({}, s, { cls: `${s.cls} obs` }) : s;
   };
 }

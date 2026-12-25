@@ -155,7 +155,7 @@ async function heatWatch() {
   const on = heatOn(), box = $('#wl-heat'), btn = $('#wl-view');
   if (!box) return;
   $('#screen-home').classList.toggle('hm-on', on);
-  if (btn) btn.textContent = on ? '清單' : '熱力圖';
+  if (btn && btn.dataset.on !== String(on)) { btn.dataset.on = on; btn.innerHTML = icon(on ? 'list' : 'heat'); btn.setAttribute('aria-label', on ? '換回清單' : '換成熱力圖'); }
   if (!on) { if (box.innerHTML) box.innerHTML = ''; return; }
   if (!homeActive() || !groups) return;   // 開 App 最早那一刻分組還沒讀好，等 renderWatchlist 再畫
   const byId = new Map(getWatchlist().map(s => [s.stock_id, s]));
@@ -255,7 +255,7 @@ async function heatMarket() {
     box.id = 'wl-heat';
     wl.parentNode.insertBefore(box, wl.nextSibling);
     const btn = document.createElement('button');
-    btn.id = 'wl-view'; btn.className = 'wl-sort'; btn.type = 'button';
+    btn.id = 'wl-view'; btn.className = 'gb-ic'; btn.type = 'button';
     menu.parentNode.insertBefore(btn, menu);
     btn.addEventListener('click', () => { heatSet('wl_view', heatOn() ? 'list' : 'heat'); heatWatch(); });
     box.addEventListener('click', e => {

@@ -256,6 +256,8 @@ async function paintIndexBar() {
       return `<div class="idx-item"><span class="dim">${d['200010'] === 'TSE01' ? '加權' : '櫃買'}</span> <b class="${cls}">${numFmt(d['6'], 2)}</b> <span class="${cls}">${d['11'] >= 0 ? '+' : ''}${numFmt(d['11'], 2)}（${pctFmt(d['56'])}）</span>${amt}</div>`;
     }).join('');
     box.hidden = false;
+    const tse = (data || []).find(d => d['200010'] === 'TSE01');
+    if (tse && tse['200007'] && noteIndexDay(twTime(tse['200007']).ymd) && wlList.length) paintQuoteTime(Backend.quotePeek(wlList) || {});
   } catch (e) { /* 抓不到就維持原樣 */ }
 }
 
@@ -360,7 +362,7 @@ async function openRank() {
       rows = [...px.values()].filter(r => r.pct != null && base(r.id) && (Rank.cat === 'money' || !Rank.liq || r.money >= 100));
       rows.sort(Rank.cat === 'up' ? (a, b) => b.pct - a.pct : Rank.cat === 'down' ? (a, b) => a.pct - b.pct : (a, b) => b.money - a.money);
       rows = rows.map(r => ({ id: r.id, name: r.name, px: r, main: Rank.cat === 'money' ? `${numFmt(r.money / 100, 1)} 億` : '', cls: 'flat',
-        sub: `量 ${numFmt(r.vol)} 張｜成交值 ${numFmt(r.money / 100, 1)} 億` }));
+        sub: `量 ${numFmt(r.vol)} 張・${numFmt(r.money / 100, 1)} 億` }));
       note = pxNote;
     } else if (rkIsInst()) {
       const d = await Mk.load('inst');

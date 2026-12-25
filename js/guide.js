@@ -71,6 +71,8 @@ const GUIDE_TERMS = [
 // [圖示, 想做的事, 路徑, 動作]
 const GUIDE_TASKS = [
   ['star', '把股票加進自選', '自選 → 右上搜尋 → 點 ☆', () => guideSearch()],
+  ['edit', '整理清單', '自選 → 長按一檔，或右上 ⋯ → 編輯股票', () => { goHome(); if (getWatchlist().length) openGroupMenu(); }],
+  ['list', '換排序、多看一個數字', '自選 → 清單左上角的「排序」', () => { goHome(); if (getWatchlist().length) openWlPanel(); }],
   ['report', '看今天大盤和族群強弱', '自選 → 右上盤後報告', () => openReport()],
   ['people', '看是誰在買', '個股 → 法人買賣超', () => guideStock('inst')],
   ['scale', '看現在貴不貴', '個股 → 獲利 → 最上面的本益比', () => guideStock('profit')],

@@ -11,12 +11,12 @@ const IM_RULE = { volRatio: 2.5, minMoney20: 30, jump: 2, dayMin: 1, holdMin: 5,
 // 台股一天累計成交值的大致比例（開盤、收盤量大的 U 型），中間線性內插；13:30 收盤集合競價後＝100%
 const IM_CURVE = [[0, 0], [5, 0.08], [15, 0.15], [30, 0.25], [60, 0.38], [120, 0.55], [180, 0.70], [240, 0.85], [265, 0.92], [270, 1]];
 const IM_KIND = {
-  open: { txt: '開板', cls: 'warn', pri: 1, desc: '今天碰過漲停，現在打開（在漲停價以下）' },
-  lock: { txt: '鎖漲', cls: 'up', pri: 2, desc: '現價等於漲停價' },
-  dnop: { txt: '跌開', cls: 'warn', pri: 3, desc: '今天碰過跌停，現在打開（在跌停價以上）' },
+  open: { txt: '開板', cls: 'warn', pri: 1, desc: '漲停打開，價格掉下來' },
+  lock: { txt: '鎖漲', cls: 'up', pri: 2, desc: '停在漲停價' },
+  dnop: { txt: '跌開', cls: 'warn', pri: 3, desc: '跌停打開，價格拉上去' },
   jup: { txt: '急拉', cls: 'up', pri: 4, desc: '約 5 分鐘內上漲 2% 以上' },
   jdn: { txt: '急殺', cls: 'down', pri: 4, desc: '約 5 分鐘內下跌 2% 以上' },
-  vol: { txt: '量增', cls: 'warn', pri: 5, desc: '成交值是同時段平常的 2.5 倍以上' },
+  vol: { txt: '量增', cls: 'warn', pri: 5, desc: '成交值是平常同時間的 2.5 倍以上' },
 };
 const imHist = {};   // id -> [{m, price}]（記憶體，最多 15 分鐘）
 const imOpenCnt = {}; // id -> 連續幾次「碰過漲停、現在在下面」
@@ -102,31 +102,22 @@ function imCheck(list, quotes, day, S) {
   return out;
 }
 
+// 2026-12-25（v145）：標籤從漲跌那行搬到股名後面（原本會把漲跌擠到壓住 20 日小格子）；總數改放在清單上方「異動 N」，點了只看那幾檔
 function imPaintTags() {
-  $$('#watchlist .wl-live').forEach(x => x.remove());
-  imNow.slice(0, IM_RULE.maxShow).forEach(x => {
-    const ch = document.querySelector(`#wl-quote-${x.id} .wl-change`);
-    if (!ch) return;
-    const tag = document.createElement('span');
-    tag.className = `wl-live ${IM_KIND[x.kind].cls}`;
-    tag.textContent = IM_KIND[x.kind].txt;
-    tag.addEventListener('click', ev => { ev.stopPropagation(); imExplain(x.id); });
-    ch.appendChild(tag);
+  const all = typeof wlFilter !== 'undefined' && wlFilter === 'im';
+  const want = new Map(imNow.slice(0, all ? 999 : IM_RULE.maxShow).map(x => [x.id, x.kind]));
+  $$('#watchlist .wl-item').forEach(el => {
+    const k = want.get(el.dataset.id);
+    let tag = el.querySelector('.wl-live');
+    if (!k) { if (tag) tag.remove(); return; }
+    if (!tag) {
+      tag = document.createElement('span');
+      tag.addEventListener('click', ev => { ev.stopPropagation(); imExplain(el.dataset.id); });
+      el.querySelector('.wl-name').appendChild(tag);
+    }
+    tag.className = `wl-live ${IM_KIND[k].cls}`;
+    tag.textContent = IM_KIND[k].txt;
   });
-  imPaintSum();
-}
-
-function imPaintSum() {
-  const lbl = $('#wl-updated');
-  if (!lbl) return;
-  const old = lbl.querySelector('.im-sum');
-  if (old) old.remove();
-  if (!imNow.length) return;
-  const sp = document.createElement('span');
-  sp.className = 'im-sum';
-  sp.textContent = `盤中異動 ${imNow.length} 檔 ›`;
-  sp.addEventListener('click', ev => { ev.stopPropagation(); imExplain(); });
-  lbl.appendChild(sp);
 }
 
 function imExplain(onlyId) {
@@ -142,13 +133,9 @@ function imExplain(onlyId) {
   }).join('');
   showModal(`<div class="modal-title">盤中異動${onlyId ? '' : `（${imNow.length} 檔）`}</div>
     ${rows || '<div class="dim">目前沒有</div>'}
-    <div class="dim" style="margin-top:8px;line-height:1.6">
-      ・時間＝今天第一次出現的時間（以報價時間為準）<br>
-      ・量增：今天累計成交值 ÷（前 20 日平均 × 這個時間點平常已成交的比例）≥ 2.5 倍；09:15 前、冷門股（日均 <3,000 萬）、處置股不判斷<br>
-      ・急拉／急殺：跟約 5 分鐘前比漲跌 ≥2%（以昨收為準）<br>
-      ・開板要連續 2 次報價都在漲停價以下才算；漲跌停價用鉅亨報價自帶的（除權息、無漲跌幅限制都不會算錯）<br>
-      ・清單上最多亮 ${IM_RULE.maxShow} 檔（開板＞鎖漲＞跌開＞急拉急殺＞量增）</div>
-    <div class="dim" style="margin-top:8px">只描述盤中發生的事，還沒經過歷史回測，不是買賣訊號。</div>
+    <details class="md-more"><summary>怎麼算的</summary>
+      <p class="md-p">時間是今天第一次出現的時間。<br>量增：09:15 前、冷門股、處置股不判斷。<br>急拉、急殺：只看 09:05～13:25，亮 5 分鐘。<br>清單上同時最多亮 ${IM_RULE.maxShow} 檔，點「異動」看全部。</p></details>
+    <p class="sh-note">只描述盤中發生的事，沒有回測過，不是買賣訊號。</p>
     <button class="modal-btn" id="im-close" style="text-align:center;margin-top:10px">關閉</button>`);
   $('#im-close').addEventListener('click', closeModal);
   $$('.im-row').forEach(el => el.addEventListener('click', () => {
@@ -177,11 +164,8 @@ if (typeof paintWatchlistQuotes === 'function') {
     try {
       if (!cachedOnly) await imRun(list, quotes);
       else imPaintTags();
+      if (typeof wlTopPaint === 'function') wlTopPaint();
     } catch (e) { console.warn('intramove', e); }
     return r;
   };
-}
-if (typeof paintQuoteTime === 'function') {
-  const _pt = paintQuoteTime;
-  paintQuoteTime = function () { const r = _pt.apply(this, arguments); try { imPaintSum(); } catch (e) {} return r; };
 }

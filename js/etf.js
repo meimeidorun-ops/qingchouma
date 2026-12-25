@@ -150,7 +150,7 @@ async function etfPaintWatchTags() {
         host.appendChild(tag);
       }
       tag.className = `etf-tag ${premCls(e.prem)}`;
-      tag.textContent = `${e.prem > 0 ? '溢' : e.prem < 0 ? '折' : ''}${Math.abs(e.prem).toFixed(2)}%`;
+      tag.textContent = `${e.prem > 0 ? '溢價 ' : e.prem < 0 ? '折價 ' : ''}${Math.abs(e.prem).toFixed(2)}%`;
     }
   } catch (e) { /* 不影響清單 */ }
 }

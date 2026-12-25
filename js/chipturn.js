@@ -75,15 +75,15 @@ function turnFor(C, id) {
   return out;
 }
 
-// 清單上的小標籤：最多 1 個、最多 3 個字
+// 清單上的小標籤：最多 1 個、最多 4 個字
 function turnShort(r) {
   if (r.inst.length) {
     const f = r.inst.find(x => x.k === 'f'), t = r.inst.find(x => x.k === 't');
-    if (f && t && f.dir === t.dir) return { txt: `外投${f.dir > 0 ? '↗' : '↘'}`, cls: f.dir > 0 ? 'up' : 'down' };
+    if (f && t && f.dir === t.dir) return { txt: `外投轉${f.dir > 0 ? '買' : '賣'}`, cls: f.dir > 0 ? 'up' : 'down' };
     const x = f || t;
-    return { txt: `${x.k === 'f' ? '外' : '投'}${x.dir > 0 ? '↗' : '↘'}`, cls: x.dir > 0 ? 'up' : 'down' };
+    return { txt: `${x.k === 'f' ? '外資' : '投信'}轉${x.dir > 0 ? '買' : '賣'}`, cls: x.dir > 0 ? 'up' : 'down' };
   }
-  if (r.margin) return { txt: '資減漲', cls: 'up' };
+  if (r.margin) return { txt: '融資減', cls: 'up' };
   return null;
 }
 
@@ -99,7 +99,7 @@ const turnOff = () => { try { return localStorage.getItem('turn_off') === '1'; }
 
 async function turnPaintWatch() {
   const items = $$('#watchlist .wl-item');
-  items.forEach(el => { const x = el.querySelector('.wl-turn'); if (x) x.remove(); const n = el.querySelector('.nf-tag'); if (n) n.hidden = false; });
+  items.forEach(el => { const x = el.querySelector('.wl-turn'); if (x) x.remove(); });
   if (turnOff() || !items.length) return;
   let C;
   try { C = await turnData(); } catch (e) { return; }
@@ -108,9 +108,6 @@ async function turnPaintWatch() {
     if (!s) continue;
     const code = el.querySelector('.wl-code');
     if (!code || code.querySelector('.wl-turn')) continue;
-    // 處置、注意 > 轉折 > 除權息：只有除權息標籤時讓位
-    const nf = code.querySelector('.nf-tag');
-    if (nf && nf.classList.contains('info')) nf.hidden = true;
     const tag = document.createElement('span');
     tag.className = `wl-turn ${s.cls}`;
     tag.textContent = s.txt;

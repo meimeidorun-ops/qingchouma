@@ -51,8 +51,7 @@ async function paintPeers(stock) {
     const fwdPe = (id, close) => {
       const e = backendList.find(s => s.stock_id === id);
       if (!e || !close) return null;
-      const a = e.epsA !== undefined ? e.epsA : e.eps2026, b = e.epsB !== undefined ? e.epsB : e.eps2027;
-      const eps = new Date().getMonth() >= 6 && b > 0 ? b : a;   // 7 月起看下一年
+      const eps = fwdEps(e);   // 7 月起看下一年（homelist.js）
       return eps > 0 ? Math.round(close / eps * 10) / 10 : null;
     };
     const rows = pick.map(id => {
@@ -79,7 +78,7 @@ async function paintPeers(stock) {
         <td class="${signClass(r.pct)}">${r.pct == null ? '—' : pctFmt(r.pct)}</td><td class="${signClass(r.pct20)}">${sg(r.pct20)}</td>
         <td>${r.pe ?? '<span class="dim">虧損</span>'}</td>${hasF ? `<td>${r.fpe ?? '—'}</td>` : ''}<td>${r.yld == null ? '—' : r.yld + '%'}</td><td class="${signClass(r.yoy)}">${sg(r.yoy)}</td><td>${r.score ?? '—'}</td></tr>`).join('')}
       </tbody></table></div>
-      <p class="hint" style="padding:2px 16px 14px">本益比＝股價 ÷ 近四季 EPS（證交所／櫃買每天公布；虧損沒有本益比）。${hasF ? `預估本益比＝收盤 ÷ 定錨預估 EPS（${new Date().getMonth() >= 6 ? Y + 1 : Y} 年，只有自選清單裡有填的）。` : ''}${isConcept ? '概念股名單是自訂的。' : '產業分類：證交所／櫃買公布的產業別。'}評分只有成交金額前 350 大才有。點一列看那檔。</p>`;
+      <p class="hint" style="padding:2px 16px 14px">本益比＝股價 ÷ 近四季 EPS（證交所／櫃買每天公布；虧損沒有本益比）。${hasF ? `預估本益比＝收盤 ÷ 定錨預估 EPS（${fwdYear(Y)} 年，只有自選清單裡有填的）。` : ''}${isConcept ? '概念股名單是自訂的。' : '產業分類：證交所／櫃買公布的產業別。'}評分只有成交金額前 350 大才有。點一列看那檔。</p>`;
     box.querySelectorAll('.peer-grp [data-grp]').forEach(b => b.addEventListener('click', () => { peerGroupSel[sid] = b.dataset.grp; paintPeers(stock); }));
     box.querySelectorAll('tr[data-id]').forEach(tr => tr.addEventListener('click', () => {
       if (tr.dataset.id === sid) return;

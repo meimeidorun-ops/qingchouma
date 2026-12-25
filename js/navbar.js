@@ -25,13 +25,13 @@ const NAV_SCREENS = { 'screen-home': 'home', 'screen-index': 'index', 'screen-ra
   markActive((document.querySelector('.screen.active') || {}).id);
 
   const openMore = () => {
-    // 訪客：使用說明放第一個、不列「我的持股」（那是擁有者的紀錄）；擁有者：使用說明放在設定上面
+    // 訪客：使用說明放第一個、不列「持股損益」（那是擁有者的紀錄）；擁有者：使用說明放在設定上面
     const own = isOwner(), help = ['help', '使用說明', '怎麼用、名詞小辭典'];
     const items = [...(own ? [] : [help]),
       ['report', '盤後報告', '族群強弱、資金焦點、自選股重點'], ['finnews', '財經重點新聞', '頭條、台股、國際股市、總經匯市'],
       ['xiaoge', '小哥戰法篩選', '地板股、處置股、浪子回頭、開布林'], ['panic', '極端行情選股', '大跌時，過去表現較好的條件'],
       ['radar', '權證分點雷達', '哪些分公司在買哪些股票的權證'],
-      ...(own ? [['portfolio', '我的持股', '買賣紀錄、損益、操作計畫'], help] : []),
+      ...(own ? [['portfolio', '持股損益', '買賣紀錄、賺賠、操作計畫'], help] : []),
       ['settings', '設定', own ? '密碼、匯入自選、定錨週報' : '登入同步、一次加入很多檔']];
     showModal(`<div class="modal-title">更多</div>
       <div class="bn-more">${items.map(([k, t, s]) => `<button data-m="${k}"><span>${icon(k)}</span>${t}<small>${s}</small></button>`).join('')}</div>

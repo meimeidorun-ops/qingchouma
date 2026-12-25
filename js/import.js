@@ -62,7 +62,7 @@ async function applyAnchorsItems(items, epsYear) {
       activeGroup().ids.push(it.stock_id);
       have.add(it.stock_id);
       added.push(it.stock_id);
-      pendSet('add', it.stock_id, true);
+      markAdded(it.stock_id);
     }
     payload.push({
       stock_id: it.stock_id, stock_name: name, market: marketFor(it.stock_id),
@@ -103,7 +103,7 @@ async function importWatchlist(raw) {
   activeGroup().ids.push(...newStocks.map(s => s.stock_id));
   saveGroups();
   if (newStocks.length && isOwner()) {
-    newStocks.forEach(s => pendSet('add', s.stock_id, true));
+    newStocks.forEach(s => markAdded(s.stock_id));
     Backend.bulkUpsert(newStocks.map(s => ({
       stock_id: s.stock_id, stock_name: s.stock_name, market: marketFor(s.stock_id),
     }))).then(() => newStocks.forEach(s => pendSet('add', s.stock_id, false)))

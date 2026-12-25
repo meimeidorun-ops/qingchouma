@@ -135,7 +135,7 @@ function setWatchlist(list) {
   const v = JSON.stringify(list);
   try { localStorage.setItem('watchlist', v); } catch (e) {
     // 空間滿了：清掉可重抓的快取（FinMind、後端暫存）再寫一次
-    try { Object.keys(localStorage).filter(k => /^(fmfb_|bk_)/.test(k)).forEach(k => localStorage.removeItem(k)); localStorage.setItem('watchlist', v); } catch (e2) { console.warn('watchlist save failed', e2); }
+    try { Object.keys(localStorage).filter(k => /^(fmfb_|bk_)/.test(k)).forEach(k => localStorage.removeItem(k)); localStorage.setItem('watchlist', v); } catch (e2) { console.warn('watchlist save failed', e2); toastWarn('手機瀏覽器的空間滿了，這次的修改沒有存起來'); }
   }
 }
 function isWatched(stockId) {
@@ -156,13 +156,29 @@ function normalizeGroups() {
   const wl = getWatchlist();
   const wlIds = new Set(wl.map(s => s.stock_id));
   if (!Array.isArray(groups) || !groups.length) groups = [{ id: 'g1', name: '自選股清單1', ids: [] }];
-  groups.forEach(g => { g.ids = [...new Set((g.ids || []).filter(id => wlIds.has(id)))]; });
+  groups.forEach(g => {
+    g.ids = [...new Set((g.ids || []).filter(id => wlIds.has(id)))];
+    if (g.pin) { g.pin = g.pin.filter(id => g.ids.includes(id)); if (!g.pin.length) delete g.pin; }  // pin＝釘在最上面的（跟著分頁同步）
+  });
   const assigned = new Set(groups.flatMap(g => g.ids));
   groups[0].ids.push(...wl.filter(s => !assigned.has(s.stock_id)).map(s => s.stock_id));
   if (!groups.some(g => g.id === activeGroupId)) activeGroupId = groups[0].id;
 }
 
-let pushGroupsTimer = null;
+function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+
+// ---- 分頁同步（2026-12-25，v145 重寫）----
+// 後端存的是「整份分頁」，後寫的會整個蓋掉先寫的。所以：
+//  ① 這次開 App 還沒跟後端對過之前，改了什麼先記在手機（groups_dirty），不送。
+//     （原本：新手機剛填好密碼、後端還沒回來就加一檔 → 只有一檔的預設清單蓋掉「定錨」「我的持股」。）
+//  ② groups_base＝上次跟後端一致時的樣子。送之前先看後端還是不是這份；別台改過就兩邊合併（mergeGroups），誰的修改都不會不見。
+//  ③ 開 App 頭幾秒改的東西也走合併，不會被晚回來的舊資料還原。
+let groupsSynced = false, groupsHadLocal = false, groupsSending = false, groupsAgain = false, pushGroupsTimer = null, pushTries = 0;
+let syncing = null, syncEdits = null, syncFail = '', syncTries = 0;
+const gKey = gs => JSON.stringify((gs || []).map(g => [g.id, g.name, g.ids, g.pin || []]));
+function groupsBase() { try { return JSON.parse(lsGet('groups_base')) || []; } catch (e) { return []; } }
+
 function saveGroups(push = true) {
   try {
     localStorage.setItem('groups', JSON.stringify(groups));
@@ -170,53 +186,155 @@ function saveGroups(push = true) {
   } catch (e) {  // 空間滿了也不能讓切分頁、加股票整個壞掉
     try { Object.keys(localStorage).filter(k => /^(fmfb_|bk_)/.test(k)).forEach(k => localStorage.removeItem(k)); localStorage.setItem('groups', JSON.stringify(groups)); localStorage.setItem('active_group', activeGroupId); } catch (e2) { console.warn('groups save failed', e2); }
   }
-  if (push) {
+  if (push && isOwner()) {
+    lsSet('groups_dirty', '1');  // 還沒送到後端（斷線、送出前就關掉 App）→ 下次開啟會補送
     clearTimeout(pushGroupsTimer);
-    pushGroupsTimer = setTimeout(() => Backend.setGroups(groups).catch(e => { console.warn('groups sync failed', e); toastWarn(e); }), 800);
+    pushGroupsTimer = setTimeout(pushGroups, 800);
   }
 }
-
-async function syncGroupsFromBackend(remoteP) {
-  const remote = await (remoteP || Backend.getGroups());
-  if (remote && Array.isArray(remote.groups) && remote.groups.length) {
-    groups = remote.groups;
-    normalizeGroups();
-    saveGroups(false);
-  } else {
-    // 後端沒有分頁資料：只有「這台裝置本來就有自己的分頁」才往上推。
-    // 新網址/新手機（本機沒存過 groups）絕不推，避免後端暫時出錯時用預設空分頁蓋掉「定錨」「我的持股」。
-    const hadLocal = !!loadGroupsLocal();
-    normalizeGroups();
-    saveGroups(hadLocal);
+async function pushGroups() {
+  if (!isOwner() || !groupsSynced) return;
+  if (groupsSending) { groupsAgain = true; return; }
+  groupsSending = true;
+  try {
+    BK.drop('groups');
+    const r = await Backend.getGroups();
+    if (r && r.groups && r.groups.length && gKey(r.groups) !== gKey(groupsBase())) {
+      await syncAll();  // 別台裝置改過：重新對一次（會合併），有需要會自己再送
+      if (homeActive()) renderWatchlist();
+      return;
+    }
+    const sent = JSON.stringify(groups);
+    await Backend.setGroups(groups);
+    lsSet('groups_base', sent);
+    pushTries = 0;
+    if (JSON.stringify(groups) === sent) lsSet('groups_dirty', null); else groupsAgain = true;
+  } catch (e) {
+    console.warn('groups sync failed', e);
+    if (!pushTries) toastWarn(/密碼/.test(e.message) ? e : '修改先存在這支手機，連上後自動補送');
+    if (pushTries++ < 5) { clearTimeout(pushGroupsTimer); pushGroupsTimer = setTimeout(pushGroups, 30000); }
+  } finally {
+    groupsSending = false;
+    if (groupsAgain) { groupsAgain = false; pushGroups(); }
   }
+}
+// 三方合併。base＝上次一致的、mine＝這台現在的、remote＝後端現在的。
+function mergeGroups(base, mine, remote) {
+  const J = x => JSON.stringify(x || []);
+  const B = new Map(base.map(g => [g.id, g])), M = new Map(mine.map(g => [g.id, g]));
+  const ids3 = (b = [], m = [], r = []) => {
+    if (J(r) === J(b)) return m.slice();  // 對方沒動 → 用我的（含順序）
+    if (J(m) === J(b)) return r.slice();  // 我沒動 → 用對方的
+    const same = (p, q) => J(p.filter(x => q.includes(x))) === J(q.filter(x => p.includes(x)));
+    if (!same(m, b) && same(r, b)) {  // 我拖過順序、對方只是加減 → 我的順序，扣掉對方刪的、加上對方加的
+      const cut = new Set(b.filter(x => !r.includes(x)));
+      return [...new Set(m.filter(x => !cut.has(x)).concat(r.filter(x => !b.includes(x))))];
+    }
+    const del = new Set(b.filter(x => !m.includes(x)));
+    return [...new Set(r.filter(x => !del.has(x)).concat(m.filter(x => !b.includes(x))))];  // 都動了 → 對方的，扣掉我刪的、加上我加的
+  };
+  const out = [];
+  remote.forEach(r => {
+    const b = B.get(r.id), m = M.get(r.id);
+    if (!m) { if (!b) out.push(r); return; }  // 我刪掉的清單不要；對方新增的要
+    const g = { id: r.id, name: b && m.name !== b.name ? m.name : r.name, ids: ids3(b && b.ids, m.ids, r.ids) };
+    const pin = ids3(b && b.pin, m.pin, r.pin);
+    if (pin.length) g.pin = pin;
+    out.push(g);
+  });
+  const R = new Set(remote.map(g => g.id));
+  mine.forEach(m => { if (!R.has(m.id) && !B.has(m.id)) out.push(m); });  // 我新增的清單
+  return out.length ? out : mine;
+}
+function applyRemoteGroups(remote) {
+  const dirty = lsGet('groups_dirty') === '1';
+  if (!remote || !remote.length) {
+    // 後端沒有分頁資料：只有「這台本來就有自己的分頁」才往上送，避免後端一時出錯時用預設空清單蓋掉
+    normalizeGroups();
+    saveGroups(groupsHadLocal || dirty);
+    return;
+  }
+  const old = new Map(groups.map(g => [g.id, g]));
+  const next = dirty ? mergeGroups(groupsBase(), groups, remote) : JSON.parse(JSON.stringify(remote));
+  // 沿用原本的物件：開著的選單、「復原」按鈕手上拿的還是同一份
+  groups = next.map(g => { const o = old.get(g.id); if (!o || o === g) return g; delete o.pin; return Object.assign(o, g); });
+  normalizeGroups();
+  lsSet('groups_base', JSON.stringify(remote));
+  if (!dirty || gKey(groups) === gKey(remote)) { lsSet('groups_dirty', null); saveGroups(false); } else saveGroups(true);
+}
+// 跟後端對一次：先清單（有哪些股票）、後分頁（怎麼分）。清單沒抓到就不套用分頁，不然股票會全部被當成「不在清單」剪掉。
+function syncAll() {
+  if (syncing) return syncing;
+  syncing = (async () => {
+    const edits = syncEdits = { add: new Set(), remove: new Set() };  // 等後端的這幾秒裡加的、刪的
+    BK.drop('list'); BK.drop('groups');  // 一定要後端最新的一份
+    try {
+      const groupsP = Backend.getGroups();
+      groupsP.catch(() => {});
+      await syncWatchlistFromBackend(edits);
+      const r = await groupsP;
+      applyRemoteGroups(r && r.groups);
+      groupsSynced = true;
+    } finally { syncEdits = null; }
+  })();
+  return syncing.finally(() => { syncing = null; });
+}
+async function syncNow() {
+  try { await syncAll(); syncFail = ''; } catch (e) {
+    console.warn('sync failed', e);
+    const pw = /密碼|invalid token/i.test(e.message);
+    if (!syncFail) toastWarn(pw ? '擁有者密碼不正確，清單沒有同步。請到「更多 → 設定」重新填' : getWatchlist().length ? '清單還沒跟雲端同步，稍後自動再試' : e);
+    syncFail = pw ? '擁有者密碼不正確' : errText(e);
+    if (!pw && syncTries++ < 5) setTimeout(() => { if (!groupsSynced) syncNow(); }, 20000);
+  }
+  if (homeActive()) renderWatchlist();
 }
 
 function activeGroup() { return groups.find(g => g.id === activeGroupId) || groups[0]; }
 
-function addToGroup(stock, groupId) {
+// 同一檔的新增／刪除照順序送（同時送的話，慢的新增可能比刪除晚寫進後端 → 刪掉的又跑回來）
+const wlQueue = new Map();
+function wlSend(id, fn) {
+  const p = (wlQueue.get(id) || Promise.resolve()).then(fn);
+  wlQueue.set(id, p.catch(() => {}));
+  return p;
+}
+const undoHold = new Map();  // 代號 → 計時器：移除後還在等「復原」的，時間到才通知後端；同步時不可以搶先刪
+function markAdded(id) {  // 加進自選（含復原、匯入）：取消還沒送出去的刪除
+  clearTimeout(undoHold.get(id)); undoHold.delete(id);
+  pendSet('remove', id, false);
+  pendSet('add', id, true);
+}
+function addToGroup(stock, groupId, at) {
   const list = getWatchlist();
   if (!list.some(s => s.stock_id === stock.stock_id)) {
     list.push({ stock_id: stock.stock_id, stock_name: stock.stock_name });
     setWatchlist(list);
-    pendSet('remove', stock.stock_id, false);
-    pendSet('add', stock.stock_id, true);
-    Backend.upsert(stock).then(() => pendSet('add', stock.stock_id, false))
+    markAdded(stock.stock_id);
+    wlSend(stock.stock_id, () => Backend.upsert(stock)).then(() => pendSet('add', stock.stock_id, false))
       .catch(e => { console.warn('backend upsert failed', e); toastWarn(e); });
   }
   const g = groups.find(x => x.id === groupId);
-  if (g && !g.ids.includes(stock.stock_id)) g.ids.push(stock.stock_id);
+  if (g && !g.ids.includes(stock.stock_id)) g.ids.splice(at == null ? g.ids.length : at, 0, stock.stock_id);
   saveGroups();
 }
 
-function removeFromGroup(stockId, groupId) {
+// wait＝幾毫秒後才通知後端刪除（畫面上先移除）。這段時間按「復原」，後端那一列（含預估 EPS）就完全沒動過。
+function removeFromGroup(stockId, groupId, wait = 0) {
   const g = groups.find(x => x.id === groupId);
-  if (g) g.ids = g.ids.filter(id => id !== stockId);
+  if (g) { g.ids = g.ids.filter(id => id !== stockId); if (g.pin) g.pin = g.pin.filter(id => id !== stockId); }
   if (!groups.some(x => x.ids.includes(stockId))) {
     setWatchlist(getWatchlist().filter(s => s.stock_id !== stockId));
     pendSet('add', stockId, false);
-    pendSet('remove', stockId, true);
-    Backend.remove(stockId).then(() => pendSet('remove', stockId, false))
-      .catch(e => { console.warn('backend remove failed', e); toastWarn(e); });
+    pendSet('remove', stockId, true);  // 等待中就關掉 App：下次開啟會補刪
+    const send = () => {
+      undoHold.delete(stockId);
+      if (isWatched(stockId)) return;  // 已經復原
+      wlSend(stockId, () => Backend.remove(stockId)).then(() => pendSet('remove', stockId, false))
+        .catch(e => { console.warn('backend remove failed', e); toastWarn(e); });
+    };
+    clearTimeout(undoHold.get(stockId)); undoHold.delete(stockId);
+    if (wait) undoHold.set(stockId, setTimeout(send, wait)); else send();
   }
   saveGroups();
 }
@@ -240,8 +358,13 @@ function showModal(html) {
   $('#modal-card').innerHTML = html;
   $('#modal-card').scrollTop = 0;
   $('#modal').classList.add('active');
+  if ($('#toast')) $('#toast').classList.remove('show');
 }
-function closeModal() { $('#modal').classList.remove('active'); }
+function closeModal() {
+  const f = document.activeElement;
+  if (f && f.closest && f.closest('#modal')) f.blur();  // 收鍵盤
+  $('#modal').classList.remove('active');
+}
 
 // 錯誤訊息改成看得懂的話（原本直接顯示 Failed to fetch、HTTP 503）
 function errText(e) {
@@ -260,36 +383,81 @@ function scrollTabIntoView(el) {
 }
 document.body.classList.add(isOwner() ? 'owner' : 'guest');  // 擁有者才有的區塊用 .owner-only
 
-// 2026-12-24（v144）：把股票移出「最後一個」清單＝從自選刪除。擁有者的後端會整列刪掉（預估 EPS 也一起），所以先問一次；
-// 訪客只存在這台手機，直接移除、下方提示可以「復原」。回傳 true＝已移除。
-function dropFromGroup(stock, groupId) {
-  const last = !groups.some(g => g.id !== groupId && g.ids.includes(stock.stock_id));
-  if (last && isOwner() && !confirm(`把「${stock.stock_name}」從自選刪除？\n\n這是它最後一個清單，填過的預估 EPS 也會一起刪掉。\n（只是要搬到別的清單：先勾選新的清單，再取消舊的。）`)) return false;
-  removeFromGroup(stock.stock_id, groupId);
-  if (last) toastOk(`已從自選移除 ${stock.stock_name}`, isOwner() ? null : () => { addToGroup(stock, groupId); refreshStar(); });
-  return true;
+// 把股票移出「最後一個」清單＝從自選刪除，擁有者的後端會整列刪掉（預估 EPS 也一起）。
+// 2026-12-25（v145）：改成一次可以移除很多檔（編輯模式）。只有「填過預估 EPS、而且這是最後一個清單」才先問；
+// 其他直接移除，下方 6 秒內可以「復原」（後端 6.5 秒後才真的刪）。done(true/false)＝有沒有移除。
+function epsSaved(id) {
+  if (!isOwner()) return false;
+  const m = wlEpsMap(), s = m && m.get(id);
+  return !m || !!(s && [s.epsA, s.epsB, s.eps2026, s.eps2027].some(v => v != null && v !== ''));  // 還沒讀到後端清單：當成有
+}
+function dropStocks(list, groupId, done = () => {}) {
+  const isLast = s => !groups.some(x => x.id !== groupId && x.ids.includes(s.stock_id));
+  const eps = list.filter(s => isLast(s) && epsSaved(s.stock_id));
+  const nm = a => a.length > 1 ? `${a.length} 檔` : a[0].stock_name;
+  const go = () => {
+    const g = groups.find(x => x.id === groupId);
+    if (!g) { toastWarn('這個清單已經在別的裝置刪掉了'); done(false); return; }
+    const was = list.map(s => [s, g.ids.indexOf(s.stock_id), !!(g.pin && g.pin.includes(s.stock_id))]).filter(x => x[1] >= 0).sort((x, y) => x[1] - y[1]);
+    list.forEach(s => removeFromGroup(s.stock_id, groupId, 6500));
+    toastOk(`已從「${g.name}」移除 ${nm(list)}`, () => { putBack(was, groupId); wlRepaint(); });
+    wlRepaint();
+    done(true);
+  };
+  if (!eps.length) { go(); return; }
+  askSheet({ title: `從自選移除 ${nm(list)}？`, ok: '移除', danger: true, onOk: go, onCancel: () => done(false),
+    text: list.length > 1 ? `其中 ${eps.length} 檔沒有放在別的清單，填過的預估 EPS 會一起刪掉。` : '它沒有放在別的清單，填過的預估 EPS 會一起刪掉。' });
+}
+// 把移除的放回原來的位置（was：[股票, 第幾個, 有沒有釘選]）
+function putBack(was, groupId) {
+  was.forEach(([s, i, pin]) => {
+    undoRemove(s, groupId, i);
+    const g = groups.find(x => x.id === groupId);
+    if (g && pin) g.pin = [...new Set((g.pin || []).concat(s.stock_id))];
+  });
+  saveGroups();
+}
+// 清單內容變了：正在看的畫面（清單、搜尋結果的 ☆、個股頁的星星和勾選）一起更新
+function wlRepaint() {
+  refreshStar();
+  $$('#modal.active input[data-g]').forEach(cb => { const g = groups.find(x => x.id === cb.dataset.g); cb.checked = !!g && g.ids.includes(cb.dataset.s); });
+  $$('#search-results.active .search-result-item').forEach(el => { const on = activeGroup().ids.includes(el.dataset.id), st = el.querySelector('.sr-star'); st.textContent = on ? '★' : '☆'; st.classList.toggle('on', on); });
+  if (homeActive()) renderWatchlist();
+}
+// 復原移除：後端還沒刪 → 只把本機放回去；已經刪了（超過時間）→ 重新加一筆
+function undoRemove(stock, groupId, at) {
+  if (!isWatched(stock.stock_id) && pendRead('remove').has(stock.stock_id)) {
+    setWatchlist(getWatchlist().concat({ stock_id: stock.stock_id, stock_name: stock.stock_name }));
+    clearTimeout(undoHold.get(stock.stock_id)); undoHold.delete(stock.stock_id);
+    pendSet('remove', stock.stock_id, false);
+    if (syncEdits) { syncEdits.add.add(stock.stock_id); syncEdits.remove.delete(stock.stock_id); }
+  }
+  addToGroup(stock, groupId, at);
 }
 
 function openGroupPicker(stock) {
   const rows = groups.map(g => `
-    <label class="pick-row"><input type="checkbox" data-g="${g.id}" ${g.ids.includes(stock.stock_id) ? 'checked' : ''}>${escHtml(g.name)}</label>
+    <label class="pick-row"><input type="checkbox" data-g="${g.id}" data-s="${escHtml(stock.stock_id)}" ${g.ids.includes(stock.stock_id) ? 'checked' : ''}>${escHtml(g.name)}</label>
   `).join('');
-  showModal(`<div class="modal-title">「${stock.stock_name}」加入哪些清單？</div>${rows}
-    <button class="modal-btn" id="pick-done" style="margin-top:14px;text-align:center">完成</button>`);
+  showModal(`<div class="sh-hd"><b>${escHtml(stock.stock_name)}</b><button type="button" id="pick-done">完成</button></div>
+    <div class="sh-g">放在哪些清單</div><div class="sh-list">${rows}</div>
+    ${groups.length < 10 ? `<div class="sh-list"><button type="button" class="sh-row" id="pick-new">${icon('plus')}新增清單</button></div>` : '<span id="pick-new"></span>'}`);
   $$('#modal-card input[data-g]').forEach(cb => {
     cb.addEventListener('change', () => {
       if (cb.checked) addToGroup(stock, cb.dataset.g);
-      else if (!dropFromGroup(stock, cb.dataset.g)) cb.checked = true;
+      else dropStocks([stock], cb.dataset.g, ok => { if (!ok) openGroupPicker(stock); });
       refreshStar();
+      if (homeActive()) renderWatchlist();
     });
   });
   $('#pick-done').addEventListener('click', closeModal);
+  $('#pick-new').addEventListener('click', () => newGroup(g => { addToGroup(stock, g.id); refreshStar(); renderWatchlist(); toastOk(`已加入「${g.name}」：${stock.stock_name}`); }));
 }
 
 function onStarClick() {
   if (!currentStock) return;
   if (groups.length === 1) {
-    if (isWatched(currentStock.stock_id)) dropFromGroup(currentStock, groups[0].id);
+    if (isWatched(currentStock.stock_id)) dropStocks([currentStock], groups[0].id);
     else { addToGroup(currentStock, groups[0].id); toastOk(`已把 ${currentStock.stock_name} 加入自選`); }
     refreshStar();
     return;
@@ -300,51 +468,74 @@ function onStarClick() {
 }
 
 function openGroupMenu() {
-  const g = activeGroup();
-  showModal(`<div class="modal-title">管理清單</div>
-    <button class="modal-btn" id="gm-rename">重新命名「${escHtml(g.name)}」</button>
-    <button class="modal-btn" id="gm-add" ${groups.length >= 10 ? 'disabled' : ''}>新增清單</button>
-    <button class="modal-btn danger" id="gm-del" ${groups.length <= 1 ? 'disabled' : ''}>刪除「${escHtml(g.name)}」</button>
-    <button class="modal-btn" id="gm-cancel" style="text-align:center">取消</button>`);
-  $('#gm-cancel').addEventListener('click', closeModal);
-  $('#gm-rename').addEventListener('click', () => {
-    const name = (prompt('清單名稱', g.name) || '').trim();
-    closeModal();
-    if (name) { g.name = name.slice(0, 20); saveGroups(); renderWatchlist(); }
-  });
-  $('#gm-add').addEventListener('click', () => {
-    const name = (prompt('新清單名稱', `自選股清單${groups.length + 1}`) || '').trim();
-    closeModal();
-    if (!name) return;
-    const ng = { id: `g${Date.now().toString(36)}`, name: name.slice(0, 20), ids: [] };
+  const g = activeGroup(), n = g.ids.length;
+  const rest = groups.find(x => x !== g);
+  showModal(`<div class="sh-hd"><b>${escHtml(g.name)}</b><span>${n} 檔</span></div>
+    <div class="sh-list">
+      <button type="button" class="sh-row" data-gm="edit" ${n ? '' : 'disabled'}>${icon('edit')}編輯股票<small>排順序、移除、放到別的清單</small></button>
+      <button type="button" class="sh-row" data-gm="name">${icon('pen')}改清單名稱</button>
+      ${rest ? `<button type="button" class="sh-row red" data-gm="del">${icon('trash')}刪除這個清單</button>` : ''}
+    </div>
+    ${groups.length < 10 ? `<div class="sh-list"><button type="button" class="sh-row" data-gm="new">${icon('plus')}新增清單</button></div>` : '<p class="sh-note">最多 10 個清單。</p>'}`);
+  $$('#modal-card [data-gm]').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.gm;
+    if (k === 'edit') { closeModal(); wlEditOpen(); }
+    if (k === 'new') newGroup();
+    if (k === 'name') askName({ title: '改清單名稱', value: g.name, ok: '儲存', skip: g, onOk: v => { g.name = v; saveGroups(); renderWatchlist(); } });
+    if (k === 'del') askSheet({ title: `刪除「${g.name}」？`, ok: '刪除', danger: true,
+      text: n ? `股票不會不見：沒有放在別處的，會移到「${rest.name}」。` : '這個清單是空的。',
+      onOk: () => {
+        const others = groups.filter(x => x !== g), stay = new Set(others.flatMap(x => x.ids));
+        others[0].ids.push(...g.ids.filter(id => !stay.has(id)));
+        groups = others;
+        activeGroupId = others[0].id;
+        saveGroups();
+        renderWatchlist();
+      } });
+  }));
+}
+function newGroup(then) {
+  askName({ title: '新增清單', value: '', ok: '建立', onOk: v => {
+    const ng = { id: `g${Date.now().toString(36)}`, name: v, ids: [] };
     groups.push(ng);
-    activeGroupId = ng.id;
+    if (!then) wlLeaveTab();
+    if (!then) activeGroupId = ng.id;
     saveGroups();
-    renderWatchlist();
-  });
-  $('#gm-del').addEventListener('click', () => {
-    closeModal();
-    if (!confirm(`刪除「${g.name}」？清單內只屬於這裡的股票會移到「${groups.find(x => x !== g).name}」。`)) return;
-    const rest = groups.filter(x => x !== g);
-    const stay = new Set(rest.flatMap(x => x.ids));
-    rest[0].ids.push(...g.ids.filter(id => !stay.has(id)));
-    groups = rest;
-    activeGroupId = rest[0].id;
-    saveGroups();
-    renderWatchlist();
-  });
+    if (then) then(ng); else renderWatchlist();
+  } });
+}
+
+// 每個清單各自記：排序（s）、代號旁邊顯示什麼（x）。沒選過的用以前的設定當預設
+let wlOpts = (() => { try { return JSON.parse(localStorage.getItem('wl_opts') || '{}') || {}; } catch (e) { return {}; } })();
+function wlOpt(k, v, gid = activeGroupId) {
+  const o = wlOpts[gid] || {};
+  if (v === undefined) return o[k];
+  if (v === null) delete o[k]; else o[k] = v;  // null＝回到沒選過
+  wlOpts[gid] = o;
+  lsSet('wl_opts', JSON.stringify(wlOpts));
+}
+const wlScroll = {};  // 每個清單捲到哪裡（切回來時還在原本的位置）
+function wlLeaveTab() { wlScroll[activeGroupId] = $('#wl-scroll').scrollTop; if (typeof wlFilterClear === 'function') wlFilterClear(); }
+function wlOpenTab(id) {
+  const sc = $('#wl-scroll');
+  if (id === activeGroupId) { sc.scrollTo({ top: 0, behavior: 'smooth' }); return; }  // 點目前這個分頁＝回到最上面
+  wlLeaveTab();
+  activeGroupId = id;
+  saveGroups(false);
+  renderWatchlist();
 }
 
 function renderGroupTabs() {
-  $('#group-tabs').innerHTML = groups.map(g =>
-    `<button class="group-tab ${g.id === activeGroupId ? 'active' : ''}" data-g="${g.id}">${escHtml(g.name)}</button>`
-  ).join('');
-  $$('#group-tabs .group-tab').forEach(b => b.addEventListener('click', () => {
-    if (b.dataset.g === activeGroupId) { openGroupMenu(); return; }
-    activeGroupId = b.dataset.g;
-    saveGroups(false);
-    renderWatchlist();
-  }));
+  const box = $('#group-tabs'), sig = JSON.stringify(groups.map(g => [g.id, g.name]));
+  if (box.dataset.sig !== sig) {
+    box.dataset.sig = sig;
+    box.innerHTML = groups.map(g => `<button type="button" class="group-tab" data-g="${g.id}"><span>${escHtml(g.name)}</span></button>`).join('');
+    $$('#group-tabs .group-tab').forEach(b => b.addEventListener('click', () => wlOpenTab(b.dataset.g)));
+    box.dataset.on = '';
+  }
+  if (box.dataset.on === activeGroupId) return;
+  box.dataset.on = activeGroupId;
+  $$('#group-tabs .group-tab').forEach(b => { b.classList.toggle('active', b.dataset.g === activeGroupId); if (b.dataset.g === activeGroupId) scrollTabIntoView(b); });
 }
 
 // 畫面下方短暫提示，幾秒後消失。toastWarn＝出錯（寫入失敗、沒設密碼…）；toastOk＝完成了，可帶「復原」
@@ -373,7 +564,7 @@ function toastOk(msg, undo) { toastShow(msg, 'ok', undo); }
 // 清掉本機的擁有者資料（清單、分頁、待同步、後端快取）
 function wipeOwnerLocal() {
   // 2026-10-14：持股暫存（portfolio_cache／portfolio_quotes）也要清，不然切回訪客打開 💼 還看得到上次的持股
-  ['watchlist', 'groups', 'active_group', 'wl_pending_add', 'wl_pending_remove', 'portfolio_cache', 'portfolio_quotes'].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+  ['watchlist', 'groups', 'groups_dirty', 'groups_base', 'wl_opts', 'active_group', 'wl_pending_add', 'wl_pending_remove', 'portfolio_cache', 'portfolio_quotes'].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
   ['list', 'groups', 'scores', 'portfolio'].forEach(k => BK.drop(k));
 }
 function pendRead(kind) {
@@ -381,36 +572,41 @@ function pendRead(kind) {
 }
 function pendSet(kind, id, on) {
   if (!isOwner()) return;  // 訪客不累積「待同步」（之後填了密碼也不會把訪客清單推上後端）
+  if (on && syncEdits) { syncEdits[kind].add(id); syncEdits[kind === 'add' ? 'remove' : 'add'].delete(id); }
   const s = pendRead(kind);
   if (on) s.add(id); else s.delete(id);
   try { localStorage.setItem('wl_pending_' + kind, JSON.stringify([...s])); } catch (e) {}
 }
 
 // 後端清單為準同步到本機（新裝置/新網址也會拿到同一份）。
-async function syncWatchlistFromBackend() {
-  // 股票名稱清單（FinMind）和後端清單（Apps Script，2～14 秒）同時抓
-  const [, remote] = await Promise.all([ensureStockIndex(), Backend.list()]);
+async function syncWatchlistFromBackend(edits) {
+  const add0 = pendRead('add'), rem0 = pendRead('remove');  // 等的時候剛好送完的，也還不在這份後端清單裡
+  const remote = await Backend.list();  // Apps Script，2～14 秒
   const local = getWatchlist();
+  if (!Array.isArray(remote) || (!remote.length && local.some(s => !add0.has(s.stock_id) && !edits.add.has(s.stock_id)))) throw new Error('JSON empty list');  // 後端一時出錯回空的：不能當成全部被刪掉
   const remoteIds = new Set(remote.map(s => s.stock_id));
   const localIds = new Set(local.map(s => s.stock_id));
-  const pAdd = pendRead('add'), pRem = pendRead('remove');
+  const pRem = pendRead('remove'), pAdd = new Set([...pendRead('add'), ...[...add0].filter(id => localIds.has(id))]), gone = new Set([...rem0, ...pRem]);
 
+  // edits：這份後端清單送出之後才加的／刪的（可能已經寫進後端，但不在這份裡），不能被它還原
   const merged = [
-    ...local.filter(s => remoteIds.has(s.stock_id) || pAdd.has(s.stock_id)),
-    ...remote.filter(s => !localIds.has(s.stock_id) && !pRem.has(s.stock_id))
+    ...local.filter(s => remoteIds.has(s.stock_id) || pAdd.has(s.stock_id) || edits.add.has(s.stock_id)),
+    ...remote.filter(s => !localIds.has(s.stock_id) && !gone.has(s.stock_id) && !edits.remove.has(s.stock_id))
       .map(s => ({ stock_id: s.stock_id, stock_name: s.stock_name })),
   ];
   // 重送還沒成功的新增 / 刪除
-  const toAdd = local.filter(s => pAdd.has(s.stock_id) && !remoteIds.has(s.stock_id));
+  const toAdd = local.filter(s => pAdd.has(s.stock_id) && !remoteIds.has(s.stock_id) && !edits.add.has(s.stock_id));
   if (toAdd.length) {
+    await ensureStockIndex();  // 要知道上市還是上櫃
     Backend.bulkUpsert(toAdd.map(s => ({ stock_id: s.stock_id, stock_name: s.stock_name, market: marketFor(s.stock_id) })))
       .then(() => toAdd.forEach(s => pendSet('add', s.stock_id, false)))
       .catch(e => console.warn('backend bulkUpsert failed', e));
   }
   pAdd.forEach(id => { if (remoteIds.has(id)) pendSet('add', id, false); });
   pRem.forEach(id => {
+    if (edits.remove.has(id) || undoHold.has(id)) return;  // 剛刪的，還在等「復原」那幾秒，時間到會自己送
     if (!remoteIds.has(id)) { pendSet('remove', id, false); return; }
-    Backend.remove(id).then(() => pendSet('remove', id, false)).catch(e => console.warn('backend remove failed', e));
+    wlSend(id, () => Backend.remove(id)).then(() => pendSet('remove', id, false)).catch(e => console.warn('backend remove failed', e));
   });
   const changed = merged.map(s => s.stock_id).join() !== local.map(s => s.stock_id).join();
   if (changed) setWatchlist(merged);
@@ -450,6 +646,7 @@ function stopRtTimer() {
 
 function goHome() {
   stopRtTimer();
+  if ($('#screen-home').classList.contains('search-open')) $('#search-cancel').click();
   showScreen('screen-home');
   renderWatchlist();
 }
@@ -457,7 +654,7 @@ function goHome() {
 async function openStock(stock, opts = {}) {
   currentStock = stock;
   klTmpSet(!!opts.klTmp);
-  if (!navStocks.some(s => s.stock_id === stock.stock_id)) navStocks = [];
+  if (!navStocks.some(s => s.stock_id === stock.stock_id)) navStocks = homeActive() && wlRendered.some(s => s.stock_id === stock.stock_id) ? wlShown() : [];
   updateNavButtons();
   showScreen('screen-detail');
   $('.tab-content').scrollTop = 0;
@@ -601,8 +798,13 @@ const TAB_LOADERS = {
 };
 
 // ---- Search ----
-async function ensureStockIndex() {
-  if (stockIndexReady) return;
+let stockIndexP = null;
+function ensureStockIndex() {
+  if (stockIndexReady) return Promise.resolve();
+  if (!stockIndexP) stockIndexP = loadStockIndex().finally(() => { stockIndexP = null; if ($('#search-results').classList.contains('active')) renderSearchResults($('#search-input').value); });
+  return stockIndexP;
+}
+async function loadStockIndex() {
   try {
     stockIndex = (await Api.stockList()).filter(s => !/^(0[3-8]|7\d)\d{3}[0-9A-Z]$/.test(s.stock_id));  // 權證（六碼，大多已過期）不列進搜尋
     stockIndexReady = true;
@@ -622,32 +824,37 @@ function renderSearchResults(query) {
   box.classList.add('active');
   // 2026-12-24：代號／名稱完全符合的排最前面，再來是開頭符合（原本照代號排，打「台積」會先看到一串不相干的）
   const rank = s => { const id = s.stock_id.toLowerCase(), nm = (s.stock_name || '').toLowerCase(); return id === q || nm === q || id.replace(/^0+/, '') === q ? 0 : id.startsWith(q) || nm.startsWith(q) ? 1 : 2; };
+  // 2026-12-25：同一級裡成交值大的排前面（原本打「台」，台積電不在第一頁）
+  const day = typeof Mk !== 'undefined' && Mk.cache.day && Mk.cache.day.data._map;
+  const big = s => { const d = day && day.get(s.stock_id); return (d && (d.money20 || d.money)) || 0; };
   const results = stockIndex.filter(s =>
     s.stock_id.toLowerCase().includes(q) || (s.stock_name || '').toLowerCase().includes(q)
-  ).map((s, i) => [rank(s), i, s]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).slice(0, 40).map(x => x[2]);
+  ).map((s, i) => [rank(s), big(s), i, s]).sort((x, y) => x[0] - y[0] || y[1] - x[1] || x[2] - y[2]).slice(0, 40).map(x => x[3]);
+  const here = activeGroup(), inHere = id => here.ids.includes(id);
+  const where = id => groups.filter(g => g !== here && g.ids.includes(id)).map(g => g.name).join('、');
 
   if (!results.length) {
     box.innerHTML = `<div class="empty-hint">${stockIndexReady ? '找不到，換個名稱或代號試試' : '股票清單載入中…'}</div>`;
     return;
   }
   box.innerHTML = results.map(s => {
-    const on = isWatched(s.stock_id);
+    const on = inHere(s.stock_id), at = where(s.stock_id);
     return `<div class="search-result-item" role="button" tabindex="0" data-id="${escHtml(s.stock_id)}" data-name="${escHtml(s.stock_name)}">
       <span class="sr-name">${escHtml(s.stock_name)}</span>
-      <span class="sr-code">${escHtml(s.stock_id)}</span>
-      <button type="button" class="sr-star${on ? ' on' : ''}" aria-label="${on ? '已在自選' : '加入自選'}">${on ? '★' : '☆'}</button>
+      <span class="sr-code">${escHtml(s.stock_id)}</span>${at ? `<span class="sr-in">在 ${escHtml(at)}</span>` : ''}
+      <button type="button" class="sr-star${on ? ' on' : ''}" aria-label="${on ? `從「${escHtml(here.name)}」移除` : `加入「${escHtml(here.name)}」`}">${on ? '★' : '☆'}</button>
     </div>`;
   }).join('');
   box.querySelectorAll('.search-result-item').forEach(el => {
     const s = { stock_id: el.dataset.id, stock_name: el.dataset.name }, star = el.querySelector('.sr-star');
-    const paint = () => { const on = isWatched(s.stock_id); star.textContent = on ? '★' : '☆'; star.classList.toggle('on', on); };
+    const paint = () => { const on = activeGroup().ids.includes(s.stock_id); star.textContent = on ? '★' : '☆'; star.classList.toggle('on', on); };
     star.addEventListener('click', ev => {
       ev.stopPropagation();
-      if (isWatched(s.stock_id)) { toastOk(`${s.stock_name} 已經在自選裡`); return; }
       const gid = activeGroup().id;
+      if (activeGroup().ids.includes(s.stock_id)) { dropStocks([s], gid, paint); paint(); return; }
       addToGroup(s, gid);
       paint(); renderWatchlist();
-      toastOk(`已加入「${activeGroup().name}」：${s.stock_name}`, () => { removeFromGroup(s.stock_id, gid); paint(); renderWatchlist(); });
+      toastOk(`已加入「${activeGroup().name}」：${s.stock_name}`, () => { removeFromGroup(s.stock_id, gid); wlRepaint(); });
     });
     el.addEventListener('click', () => {
       $('#search-input').value = '';
@@ -657,6 +864,8 @@ function renderSearchResults(query) {
   });
 }
 
+// 清單現在看得到的股票，照畫面上的順序（上一檔／下一檔用）
+const wlShown = () => $$('#watchlist .wl-item:not(.wl-off)').map(el => ({ stock_id: el.dataset.id, stock_name: el.dataset.name }));
 // ---- Watchlist rendering with live quotes ----
 async function renderWatchlist() {
   renderGroupTabs();
@@ -665,49 +874,70 @@ async function renderWatchlist() {
   const box = $('#watchlist');
   $('#screen-home').classList.toggle('wl-empty', !list.length);  // 空的時候排序、欄位那排和表頭都先收起來
   $('#guest-note').hidden = isOwner() || !byId.size;
+  wlSortMode = wlOpt('s') || lsGet('wl_sort2') || 'score';
+  if (!WL_SORTS.some(x => x[0] === wlSortMode)) wlSortMode = 'score';
+  if (typeof wlEditSync === 'function') wlEditSync();
   if (!list.length) {
-    box.innerHTML = guideEmpty();
+    const wait = isOwner() && !groupsSynced && !byId.size;
+    $('#screen-home').classList.toggle('wl-wait', wait);
+    box.innerHTML = !wait ? guideEmpty() : syncFail ? `<div class="wl-sync"><b>還拿不到你的清單</b><p>${escHtml(syncFail)}。你的股票都還在，${/密碼/.test(syncFail) ? '重新填好就會出現' : '連上就會出現'}。</p><button type="button" class="modal-btn sh-main" id="wl-resync">${/密碼/.test(syncFail) ? '到設定填密碼' : '再試一次'}</button></div>`
+      : '<div class="wl-sync"><i class="wl-spin"></i><b>正在拿你的清單</b><p>第一次大約要 5～15 秒</p></div>';
+    if ($('#wl-resync')) $('#wl-resync').addEventListener('click', () => { if (/密碼/.test(syncFail)) { $('#btn-settings').click(); return; } syncFail = ''; syncTries = 0; renderWatchlist(); syncNow(); });
     box.dataset.sig = '';
     if ($('#wl-head')) $('#wl-head').hidden = true;
+    wlList = wlRendered = list;
+    if (typeof wlTopPaint === 'function') wlTopPaint();
     return;
   }
+  $('#screen-home').classList.remove('wl-wait');
   // 2026-12-03：清單沒變（例如開 App 後後端同步完又呼叫一次）就不整個重建，避免滑動時整片閃成「載入中」
   const sig = list.map(s => s.stock_id + ':' + s.stock_name).join(',');
   const same = box.dataset.sig === sig && box.querySelectorAll('.wl-item').length === list.length;
   if (!same) {
   box.dataset.sig = sig;
   box.innerHTML = list.map(s => `
-    <div class="wl-item" role="button" tabindex="0" data-id="${s.stock_id}" data-name="${s.stock_name}">
+    <div class="wl-item" role="button" tabindex="0" data-id="${s.stock_id}" data-name="${escHtml(s.stock_name)}">
       <div class="wl-left">
-        <div class="wl-name">${s.stock_name}<span class="sc-badge" id="wl-sc-${s.stock_id}"></span></div>
+        <div class="wl-name"><span class="wl-nm">${escHtml(s.stock_name)}</span><span class="sc-badge" id="wl-sc-${s.stock_id}"></span></div>
         <div class="wl-code">${s.stock_id}<span class="sc-sig" id="wl-sig-${s.stock_id}"></span></div>
       </div>
       <div class="wl-right" id="wl-quote-${s.stock_id}">
         <div class="wl-price">—</div>
-        <div class="wl-change flat">載入中</div>
+        <div class="wl-change flat">&nbsp;</div>
       </div>
     </div>
   `).join('');
   box.querySelectorAll('.wl-item').forEach(el => {
     el.addEventListener('click', (ev) => {
       if (ev.target.closest('.sc-badge.has')) { ev.stopPropagation(); openScoreDetail(el.dataset.id); return; }
-      // 上一檔/下一檔跟著畫面上的順序（評分排序時也一樣）
-      const byIdNow = new Map(list.map(s => [s.stock_id, s]));
-      navStocks = [...box.querySelectorAll('.wl-item')].map(x => byIdNow.get(x.dataset.id)).filter(Boolean);
+      navStocks = wlShown();
       openStock({ stock_id: el.dataset.id, stock_name: el.dataset.name });
     });
   });
   }
   wlRendered = list;
+  const pin = new Set(activeGroup().pin || []);
+  box.querySelectorAll('.wl-item').forEach(el => el.classList.toggle('pinned', pin.has(el.dataset.id)));
+  applyWatchlistSort(list);  // 手上已有的分數先排好，不要等後端回來整片換位置
   paintScores(list);
   if (typeof etfPaintWatchTags === 'function') etfPaintWatchTags();
   if (typeof noticePaintWatchTags === 'function') noticePaintWatchTags();
   if (typeof wlPaintExtra === 'function') wlPaintExtra();
   if (typeof wlPaintTrend === 'function') wlPaintTrend();
+  if (typeof wlTopPaint === 'function') wlTopPaint();
+  if (box.dataset.g !== activeGroupId) { box.dataset.g = activeGroupId; $('#wl-scroll').scrollTop = wlScroll[activeGroupId] || 0; }
 
   // 先用手機裡上次的報價立刻顯示，再去抓最新的覆蓋（後端約需數秒）。
   const cached = Backend.quotePeek(list);
   if (cached) paintWatchlistQuotes(list, cached, true);
+  // 手機裡沒有暫存，報價 1 秒內又沒回來 → 先放最近一次收盤價，不要整排空白
+  else setTimeout(async () => {
+    const map = typeof Mk !== 'undefined' ? await Mk.dayMap().catch(() => null) : null;
+    if (!map || wlRendered !== list) return;
+    const date = Mk.cache.day.data.date.replace(/-/g, ''), blank = list.filter(s => { const el = $(`#wl-quote-${s.stock_id}`), r = map.get(s.stock_id); return el && el._k === undefined && r && r.close != null; });
+    blank.forEach(s => { const r = map.get(s.stock_id); wlPaintQuote(s.stock_id, r.close, r.pct != null ? r.close - r.close / (1 + r.pct / 100) : 0, r.pct || 0, false, date); });
+    if (blank.length && $('#wl-updated').dataset.state === 'load') setQuoteState('load', `更新中，先看 ${date.slice(4, 6)}/${date.slice(6)} 收盤`);
+  }, 1000);
   await refreshWatchlistQuotes(list);
 }
 
@@ -724,16 +954,14 @@ function scoreModeItem(it) {
   if (scoreMode !== 'safe' || s == null) return it;
   return Object.assign({}, it, { score: s, scoreAggr: it.score, safeMode: true });
 }
-function paintScoreModeBtn() {
-  const b = $('#wl-score-mode');
-  if (b) b.textContent = scoreMode === 'safe' ? '評分：穩健' : '評分：積極';
-}
 let wlRendered = [];  // 目前清單分頁的股票（原始順序）
 // 預設依分數高→低（2026-10-03 改；鍵名換 wl_sort2，讓之前存成「自訂」的裝置也切到分數）
 let wlSortMode = localStorage.getItem('wl_sort2') || 'score';
-const SIG_SHORT = { instUp: '法人連買', trustUp: '投信連買', instDn: '法人連賣', maUp: '站上月線', maDn: '跌破月線', pe15: '進便宜區', rev: '營收大增', bigUp: '大漲', bigDn: '大跌', mgUp: '融資大增', mgDn: '融資大減' };
+const SIG_SHORT = { instUp: '法人連買', trustUp: '投信連買', instDn: '法人連賣', maUp: '站上月線', maDn: '跌破月線', pe15: '本益比低於15', rev: '營收大增', bigUp: '大漲', bigDn: '大跌', mgUp: '融資大增', mgDn: '融資大減' };
+// 訊號代號去掉尾巴的天數／月份（instUp3 → instUp、rev11511 → rev）；pe15 的 15 是名字的一部分，不能去掉
+const sigKey = k => (k === 'pe15' ? k : k.replace(/\d+$/, ''));
 function sigShort(sig) {
-  const base = sig.key.replace(/\d+$/, '');
+  const base = sigKey(sig.key);
   const n = (sig.key.match(/(\d+)$/) || [])[1];
   if (base === 'rev') return '營收大增';
   return (SIG_SHORT[base] || sig.text) + (n && /Up|Dn/.test(base) ? n + '日' : '');
@@ -763,30 +991,40 @@ async function paintScores(list) {
   if (typeof mkFillScores === 'function') mkFillScores(list);
 }
 
-// 2026-11-26：多種排序（分數／漲幅／跌幅／成交值／代號／自訂），按鈕循環切換；價格類排序在報價更新後自動重排
-const WL_SORTS = [['score', '分數 高→低'], ['up', '漲幅 高→低'], ['down', '跌幅 大→小'], ['money', '成交值 大→小'], ['code', '代號'], ['custom', '自訂']];
-function applyWatchlistSort(list) {
+// 2026-11-26：多種排序；2026-12-25（v145）改在「排序與顯示」一次選好（homelist.js），每個清單各自記。
+// 價格類（漲跌、成交值、本益比）盤中跟著報價重排；手指在螢幕上、剛捲動完 3 秒內、開著彈窗時先不動，免得點錯檔。
+const WL_SORTS = [['score', '分數 高→低', '分數'], ['up', '漲最多', '漲最多'], ['down', '跌最多', '跌最多'], ['money', '成交值 大→小', '成交值'],
+  ['pe', '本益比 低→高', '本益比低'], ['inst', '法人買最多', '法人買最多'], ['code', '代號', '代號'], ['custom', '自己排', '自己排']];
+const wlLiveSort = () => ['up', 'down', 'money', 'pe'].includes(wlSortMode);
+const wlTouch = { on: false, at: 0 };
+const wlHold = () => wlTouch.on || Date.now() - wlTouch.at < 3000 || $('#modal').classList.contains('active');
+function applyWatchlistSort(list, auto) {
   const box = $('#watchlist');
-  const btn = $('#wl-sort');
-  if (btn) btn.textContent = `排序：${(WL_SORTS.find(x => x[0] === wlSortMode) || WL_SORTS[0])[1]}`;
+  if (typeof wlPaintSortBtn === 'function') wlPaintSortBtn();
   const items = [...box.querySelectorAll('.wl-item')];
-  if (!items.length) return;
+  if (!items.length || list !== wlRendered || (auto && wlHold())) return;
   const order = new Map(list.map((s, i) => [s.stock_id, i]));
-  const q = ['up', 'down', 'money'].includes(wlSortMode) ? (Backend.quotePeek(list) || {}) : {};
+  const q = Backend.quotePeek(list) || {};
   const day = typeof Mk !== 'undefined' && Mk.cache.day && Mk.cache.day.data._map;  // 沒即時報價就用收盤檔
-  const pctOf = id => { const x = q[id]; if (x && x.changePercent != null) return x.changePercent; const d = day && day.get(id); return d && d.pct != null ? d.pct : null; };
+  const pctOf = id => { const x = q[id]; if (x && wlOldQ(x.date)) return null; if (x && x.changePercent != null) return x.changePercent; const d = day && day.get(id); return d && d.pct != null ? d.pct : null; };
   const moneyOf = id => { const x = q[id]; if (x && x.turnover) return x.turnover; const d = day && day.get(id); return d && d.money ? d.money * 1e6 : null; };
-  const key = el => {
-    const id = el.dataset.id;
+  const last = 1e18;  // 沒資料的排最後
+  const val = id => {
     if (wlSortMode === 'custom') return order.get(id);
     if (wlSortMode === 'code') return Number(id.replace(/\D/g, '')) || 0;
-    if (wlSortMode === 'up') { const p = pctOf(id); return p == null ? 1e9 : -p; }
-    if (wlSortMode === 'down') { const p = pctOf(id); return p == null ? 1e9 : p; }
-    if (wlSortMode === 'money') { const m = moneyOf(id); return m == null ? 1e18 : -m; }
+    if (wlSortMode === 'up') { const p = pctOf(id); return p == null ? last : -p; }
+    if (wlSortMode === 'down') { const p = pctOf(id); return p == null ? last : p; }
+    if (wlSortMode === 'money') { const m = moneyOf(id); return m == null ? last : -m; }
+    if (wlSortMode === 'pe') { const p = typeof wlPe === 'function' ? wlPe(id) : null; return p == null ? last : p.v > 0 ? p.v : 1e17; }
+    if (wlSortMode === 'inst') { const m = typeof wlInstMoney === 'function' ? wlInstMoney(id) : null; return m == null ? last : -m; }
     const it = scoreMap.get(id);
-    return it && it.score != null ? -it.score : 1;  // 沒分數的排最後
+    return it && it.score != null ? -it.score : last;
   };
-  items.sort((a, b) => key(a) - key(b) || order.get(a.dataset.id) - order.get(b.dataset.id)).forEach(el => box.appendChild(el));
+  const pin = new Set(activeGroup().pin || []);
+  const key = new Map(items.map(el => [el, val(el.dataset.id)]));
+  const next = items.slice().sort((a, b) => pin.has(b.dataset.id) - pin.has(a.dataset.id) || key.get(a) - key.get(b) || order.get(a.dataset.id) - order.get(b.dataset.id));
+  if (next.every((el, i) => el === items[i])) return;  // 順序沒變就不動畫面
+  next.forEach(el => box.appendChild(el));
 }
 
 function openScoreDetail(id) {
@@ -838,7 +1076,7 @@ function openScoreDetailV2(id, it) {
   showModal(`
     <div class="modal-title">${it.name}（${id}）評分 <span class="sc-badge has ${scoreClass(it.score)}">${it.score ?? '—'}</span></div>
     <div class="sd-v2">${row('營收創新高', P.revHigh, high)}${row('營收轉折', P.turn, turn)}${revNote}${row('接近一年高點', P.nearHigh, near)}${row('估值', P.peRank, val)}${it.safeMode ? row('低波動', P.lowVol, vol) : ''}</div>
-    <div class="dim" style="margin-top:6px">${it.safeMode ? `穩健版（5 項，含低波動）；積極版分數 ${it.scoreAggr ?? '—'}。` : `積極版（4 項）${X.scoreSafe != null ? `；穩健版分數 ${X.scoreSafe}` : ''}。`}清單上方「評分：積極／穩健」可以切換。</div>
+    <div class="dim" style="margin-top:6px">${it.safeMode ? `穩健版（5 項，含低波動）；積極版分數 ${it.scoreAggr ?? '—'}。` : `積極版（4 項）${X.scoreSafe != null ? `；穩健版分數 ${X.scoreSafe}` : ''}。`}積極、穩健在清單左上角的「排序與顯示」切換。</div>
     <div class="sd-sigs">${(it.signals || []).map(s => `<div class="sd-sig ${s.level}">${s.level === 'warn' ? '⚠︎' : '✓'} ${s.text}</div>`).join('') || '<div class="dim">目前沒有特別訊號</div>'}</div>
     ${typeof mkScoreHistSlot === 'function' ? mkScoreHistSlot() : ''}
     <div class="dim" style="margin-top:8px">新版評分（全市場 2020～2026 驗證）：每項是${X.basis === 'fullmarket' ? `在全市場（成交金額前 ${X.popN || 350} 大普通股）的排名百分位` : '在你的自選清單裡排名百分位'}（100＝最好），分數＝平均；缺資料的項目不算。規則計算，僅供參考。${it.scoreOld != null ? `舊版分數 ${it.scoreOld}。` : ''}</div>
@@ -891,8 +1129,8 @@ async function refreshWatchlistQuotes(list = wlList) {
       return;
     }
     await paintWatchlistQuotes(list, quotes, false);  // 失敗時會改顯示收盤價，標籤上附失敗原因
-    if (['up', 'down', 'money'].includes(wlSortMode)) applyWatchlistSort(list);  // 價格類排序跟著報價重排
-    if (failed && !/收盤價/.test($('#wl-updated').textContent)) paintQuoteTime({}, true);
+    if (wlLiveSort()) applyWatchlistSort(list, true);  // 價格類排序跟著報價重排
+    if (failed && !qNote.day) paintQuoteTime({}, true);
   } finally {
     if (run === wlRun) {
       wlBusy = false;
@@ -913,25 +1151,40 @@ function homeActive() {
   return $('#screen-home').classList.contains('active');
 }
 
-// 資料時間：顯示報價是幾點的，看得出是不是最新。
-// failed=true：這次即時報價沒抓到，附上各來源狀態（例：Google 逾時／快速 抓不到），方便判斷是哪一段壞。
-function paintQuoteTime(quotes, failed = false) {
+// 標題下面那行：現在看到的報價是幾點的。2026-12-25（v145）改成五種狀態，用 data-state 判斷，不再比對文字：
+//   open 盤中｜shut 收盤或休市｜old 停在前幾天（點了整頁重抓）｜bad 這次沒抓到（點了立刻再試）｜load 還沒有任何報價
+const qNote = { n: 0, day: '', src: '' };  // n＝這次有幾檔有報價；day＝改用收盤檔時，那是哪一天
+const qDay = ymd => `${ymd.slice(4, 6)}/${ymd.slice(6, 8)}（${'日一二三四五六'[new Date(Date.UTC(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8))).getUTCDay()]}）`;
+function setQuoteState(state, text) {
   const el = $('#wl-updated');
   if (!el) return;
-  const d = Backend.quoteDiag;
-  const why = failed && d ? '　更新失敗，稍後自動再試' : '';  // 各來源狀態看「報價更新紀錄」（點這一行）
+  el.dataset.state = state;
+  const t = el.querySelector('span');
+  if (t.textContent !== text) t.textContent = text;
+}
+function paintQuoteTime(quotes, failed = false, soon = false) {  // soon：只是先拿暫存來畫，馬上會去抓新的
   const vals = Object.values(quotes || {}).filter(q => q && q.time);
-  if (!vals.length) { el.textContent = why.trim(); return; }
+  qNote.n = vals.length;
+  if (!vals.length) {
+    if (failed) setQuoteState('bad', '抓不到報價　重試');
+    else if (!qNote.day && ($('#wl-updated') || { dataset: {} }).dataset.state !== 'bad') setQuoteState('load', '更新中');
+    return;
+  }
+  qNote.day = '';
   const q = vals.reduce((a, b) => ((a.date + a.time) >= (b.date + b.time) ? a : b));
-  const day = q.date && q.date !== twToday() ? `${q.date.slice(4, 6)}/${q.date.slice(6, 8)} ` : '';
-  const src = q.src === 'yahoo' ? '・Yahoo' : vals.some(v => v.src === 'cnyes') ? '・鉅亨' : '・證交所';  // 看最新那筆的來源（一檔興櫃走備援，不代表整張都是）
-  const lag = quoteLagMin(quotes);
-  const lagTxt = lag != null && lag > 3 ? `（延遲 ${lag} 分）` : '';
-  el.textContent = `報價時間 ${day}${q.time}${src}${lagTxt}${why || (twMarketOpen() ? '　盤中每 20 秒更新' : '')}`;
-  // 2026-10-22：報價比「最近一個交易日」還舊 → 紅字提醒＋點了可以重新整理（原本停在 10/16 也看不出異常）
-  const stale = q.date && q.date < expectedQuoteDay();
-  el.classList.toggle('stale', !!stale);
-  if (stale) el.textContent += '　不是最新，點這裡重新整理';
+  qNote.src = q.src === 'yahoo' ? 'Yahoo' : vals.some(v => v.src === 'cnyes') ? '鉅亨網' : '證交所';  // 看最新那筆的來源（一檔興櫃走備援，不代表整張都是）
+  const today = !q.date || q.date === twToday(), d = q.date ? qDay(q.date) : '';
+  // 2026-10-22：報價比「最近一個交易日」還舊 → 提醒＋點了可以重新整理（原本停在 10/16 也看不出異常）
+  if (q.date && q.date < expectedQuoteDay()) return soon ? setQuoteState('load', '更新中') : setQuoteState('old', `停在 ${d}　重新整理`);
+  if (failed) return setQuoteState('bad', `沒更新，停在 ${today ? q.time.slice(0, 5) : d}　重試`);
+  if (twMarketOpen()) {
+    if (!today) return setQuoteState('open', '開盤了，等第一筆成交');
+    const lag = quoteLagMin(quotes);
+    return setQuoteState('open', `盤中 ${q.time}${lag != null && lag > 3 ? `，慢 ${lag} 分` : ''}`);
+  }
+  let closed = false;
+  try { closed = localStorage.getItem('tw_closed_day') === twToday(); } catch (e) {}
+  setQuoteState('shut', closed && !today ? `休市・${d}收盤` : today && q.time < '13:24' && vals.length > 5 ? `更新到 ${q.time.slice(0, 5)}` : `${d || '今天'}收盤`);
 }
 // 現在應該看到哪一天的報價（YYYYMMDD）：平日 09:05 後（不是休市日）＝今天；否則＝全市場行情檔的最新交易日
 function expectedQuoteDay() {
@@ -960,41 +1213,71 @@ function qlogPush(quotes, failed) {
 function openQuoteLog() {
   let log = [];
   try { log = JSON.parse(localStorage.getItem('qlog') || '[]'); } catch (e) {}
-  showModal(`
-    <div class="modal-title">報價更新紀錄（最近 30 次）</div>
-    <div class="dim" style="margin-bottom:6px">時間｜清單｜結果｜最新成交時間｜拿到檔數｜各來源狀態</div>
-    <div style="font-size:12px;line-height:1.6;max-height:60vh;overflow:auto">${log.map(r => `<div>${r.at}｜${r.g || '—'}｜${r.ok ? '✓' : '⚠︎ 失敗'}｜${r.newest}｜${r.n}｜${r.src}</div>`).join('') || '<div class="dim">還沒有紀錄</div>'}</div>
-    <button class="modal-btn" id="ql-reload" style="text-align:center;margin-top:10px">重新整理 App（清掉暫存報價、重新抓）</button>
-    <button class="modal-btn" id="ql-close" style="text-align:center">關閉</button>`);
-  $('#ql-reload').addEventListener('click', () => {
-    try { Object.keys(localStorage).filter(k => k.startsWith('bk_q_')).forEach(k => localStorage.removeItem(k)); } catch (e) {}
-    location.reload();
-  });
-  $('#ql-close').addEventListener('click', closeModal);
+  const st = ($('#wl-updated') || { dataset: {} }).dataset.state;
+  const say = { open: '現在是盤中，股價每 20 秒自動更新一次。', shut: '現在沒有開盤，看到的是最近一次收盤的股價。', load: '正在抓報價。' }[st] || '報價暫時抓不到，會自動再試。';
+  const it = typeof Mk !== 'undefined' && Mk.cache.inst && Mk.cache.inst.data, last = it && it.days[it.days.length - 1];
+  showModal(`<div class="sh-hd"><b>${escHtml($('#wl-updated span').textContent)}</b></div>
+    <p class="md-p">${say}</p>
+    <div class="sh-kv"><span>股價來源</span><b>${qNote.src || '—'}</b>${last ? `<span>法人買賣（1日、5日、20日）</span><b>到 ${last.slice(5).replace('-', '/')}</b>` : ''}</div>
+    <button class="modal-btn sh-main" id="ql-now">立刻更新</button>
+    <details class="md-more"><summary>更新紀錄（遇到問題時截圖這裡）</summary>
+      <div class="sh-log">${log.map(r => `<div>${r.at}｜${escHtml(r.g || '—')}｜${r.ok ? '成功' : '失敗'}｜${r.newest}｜${r.n} 檔｜${r.src}</div>`).join('') || '<div>還沒有紀錄</div>'}</div>
+      <button class="modal-btn" id="ql-reload" style="text-align:center;margin-top:10px">清掉暫存、重新開啟 App</button></details>`);
+  $('#ql-now').addEventListener('click', () => { closeModal(); refreshWatchlistQuotes(); });
+  $('#ql-reload').addEventListener('click', reloadFresh);
+}
+function reloadFresh() {
+  try { Object.keys(localStorage).filter(k => k.startsWith('bk_q_')).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  location.reload();
 }
 
-// 2026-12-03：清單右邊報價格只在內容真的變了才換，並把盤中異動標籤（.wl-live）搬到新的那行，
-// 避免每 20 秒整片重畫、標籤消失又出現造成滑動時一閃一閃
-function wlSetQuote(el, html) {
-  if (!el || el._wlh === html) return;
-  const tag = el.querySelector('.wl-live');
-  el.innerHTML = html;
-  el._wlh = html;
-  const ch = tag && el.querySelector('.wl-change');
-  if (ch) ch.appendChild(tag);
+// 右邊的股價、漲跌。只有數字真的變了才動那兩行字；盤中變動 ≥0.15% 且看得到的（一次最多 5 檔）字色閃一下再淡回。
+// 500 元以上最小跳動是 1 元，不寫 .00；漲跌幅 ≥10% 只寫一位小數 → 最長也放得進右邊那一欄，不會壓到小格子。
+function wlFmt(v, big) { const x = Number(v.toFixed(2)); return numFmt(x, big ? (Number.isInteger(x) ? 0 : 1) : 2); }
+// 這檔的價格比清單裡最新的還舊（停牌、今天還沒成交、興櫃的舊收盤）→ 字變灰、漲跌改寫日期，不要當成今天的漲跌
+let wlNewest = '';
+const wlOldQ = date => !!date && !!wlNewest && String(date) < wlNewest;
+function wlPaintQuote(id, price, change, pct, live, date) {
+  const el = $(`#wl-quote-${id}`);
+  if (!el) return false;
+  const old = price != null && wlOldQ(date);
+  const key = price == null ? 'x' : `${price}|${change}|${pct}|${old}`;
+  if (el._k === key) return false;
+  const was = el._p, p = el.firstElementChild, c = el.lastElementChild;
+  el._k = key; el._p = price;
+  el.classList.toggle('old', old);
+  if (price == null) { p.textContent = '—'; c.className = 'wl-change flat'; c.textContent = '沒有報價'; return false; }
+  const big = price >= 500, d = Number((change || 0).toFixed(2)), r = Number((pct || 0).toFixed(2)), s = d > 0 ? '+' : '';
+  p.textContent = wlFmt(price, big);
+  if (old) { c.className = 'wl-change flat'; c.textContent = `${String(date).slice(-4, -2)}/${String(date).slice(-2)} 收盤`; return false; }
+  c.className = `wl-change ${signClass(d)}`;
+  c.innerHTML = `<span>${s}${wlFmt(d, big)}</span><b>${s}${r.toFixed(Math.abs(r) >= 10 ? 1 : 2)}%</b>`;
+  return live && was != null && Math.abs(price / was - 1) >= 0.0015 ? [el, price > was] : false;
+}
+function wlFlash(hits) {
+  const box = $('#wl-scroll').getBoundingClientRect();
+  hits.filter(([el]) => { const r = el.getBoundingClientRect(); return r.height && r.bottom > box.top && r.top < box.bottom; }).slice(0, 5).forEach(([el, up]) => {
+    const p = el.firstElementChild;
+    p.classList.remove('fl-up', 'fl-dn');
+    void p.offsetWidth;
+    p.classList.add(up ? 'fl-up' : 'fl-dn');
+  });
 }
 
 async function paintWatchlistQuotes(list, quotes, cachedOnly) {
-  paintQuoteTime(quotes);
-  const missing = [];
+  paintQuoteTime(quotes, false, cachedOnly);
+  const missing = [], hits = [], live = !cachedOnly && homeActive() && twMarketOpen();
+  wlNewest = Object.values(quotes).reduce((m, q) => (q && q.date > m ? q.date : m), '');
   for (const s of list) {
     const q = quotes[s.stock_id];
     if (q && q.price != null) {
-      wlSetQuote($(`#wl-quote-${s.stock_id}`), `<div class="wl-price">${numFmt(q.price, 2)}</div><div class="wl-change ${signClass(q.change)}">${q.change >= 0 ? '+' : ''}${numFmt(q.change, 2)} (${pctFmt(q.changePercent)})</div>`);
+      const h = wlPaintQuote(s.stock_id, q.price, q.change, q.changePercent, live, q.date);
+      if (h) hits.push(h);
       continue;
     }
     missing.push(s.stock_id);
   }
+  if (hits.length) wlFlash(hits);
   if (!missing.length || cachedOnly) return;
   // 2026-10-14：補收盤價（Apps Script，曾慢到 46 秒）改成背景做，不再卡住清單的「更新中」→ 其他股票照常每 20 秒更新。
   // 興櫃股問了也沒有收盤價：今天問過沒資料的代號記下來，今天不再問。
@@ -1002,7 +1285,7 @@ async function paintWatchlistQuotes(list, quotes, cachedOnly) {
   let noClose = [];
   try { noClose = JSON.parse(localStorage.getItem(noKey) || '[]'); } catch (e) {}
   const ask = missing.filter(id => !noClose.includes(id));
-  for (const id of missing.filter(id => noClose.includes(id))) wlSetQuote($(`#wl-quote-${id}`), `<div class="wl-change flat">無資料</div>`);
+  for (const id of missing.filter(id => noClose.includes(id))) wlPaintQuote(id, null);
   if (ask.length) fillCloses(ask, noKey, noClose);
 }
 
@@ -1011,12 +1294,16 @@ async function fillCloses(missing, noKey, noClose) {
   //  ①上市櫃：mk/day.json（每天官方全市場收盤，本站靜態檔、很快）；②興櫃（day.json 沒有）：FinMind 日K 最後兩天；
   //  ③mk 檔抓不到時才問 Apps Script closeAll（曾慢到 46 秒）。
   let closes = {}, ok = false;
+  const paint = (id, c) => {  // 查到一檔就畫一檔（原本要等興櫃也查完才一起畫）
+    const chg = c.change || 0, prev = c.close - chg;
+    wlPaintQuote(id, c.close, chg, prev ? (chg / prev) * 100 : 0, false, c.date);
+  };
   const map = typeof Mk !== 'undefined' ? await Mk.dayMap().catch(() => null) : null;
   if (map) {
     const date = (Mk.cache.day && Mk.cache.day.data.date || '').replace(/-/g, '');
     for (const id of missing) {
       const r = map.get(id);
-      if (r && r.close != null) closes[id] = { close: r.close, change: r.pct != null ? r.close - r.close / (1 + r.pct / 100) : 0, date };
+      if (r && r.close != null) paint(id, closes[id] = { close: r.close, change: r.pct != null ? r.close - r.close / (1 + r.pct / 100) : 0, date });
     }
     ok = true;
   }
@@ -1024,12 +1311,12 @@ async function fillCloses(missing, noKey, noClose) {
   // 2026-10-16：查到的結果記在手機裡 30 分鐘（原本盤中每 20 秒都重查，興櫃每次都要繞 Google 後端一圈）
   for (const id of missing.filter(id => !closes[id]).slice(0, 5)) {
     const ck = 'eclose_' + id;
-    try { const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (c && Date.now() - c.t < 30 * 60e3) { closes[id] = c.v; continue; } } catch (e) {}
+    try { const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (c && Date.now() - c.t < 30 * 60e3) { paint(id, closes[id] = c.v); continue; } } catch (e) {}
     const s = wlList.find(x => x.stock_id === id) || { stock_id: id };
     const rows = await Api.daily(s, 14).catch(() => []);
     const last = rows[rows.length - 1], prev = rows[rows.length - 2];
     if (last && last.close != null) {
-      closes[id] = { close: last.close, change: prev ? last.close - prev.close : 0, date: String(last.date).replace(/-/g, '') };
+      paint(id, closes[id] = { close: last.close, change: prev ? last.close - prev.close : 0, date: String(last.date).replace(/-/g, '') });
       try { localStorage.setItem(ck, JSON.stringify({ t: Date.now(), v: closes[id] })); } catch (e) {}
     }
   }
@@ -1044,23 +1331,13 @@ async function fillCloses(missing, noKey, noClose) {
     } catch (e) {}
   }
   // 全部都走收盤價備援時，標示收盤資料的日期（民國 1150929 / 西元 20260929 都處理）
-  const lbl = $('#wl-updated');
   const dates = Object.values(closes).map(c => String(c.date || '')).filter(Boolean).sort();
-  if (lbl && !/報價時間|收盤價/.test(lbl.textContent) && dates.length) {  // 標籤只寫了「更新失敗」時也要標出這是收盤價
+  if (!qNote.n && dates.length) {
     const d = dates[dates.length - 1];
-    const g = Backend.quoteDiag;
-    lbl.textContent = `收盤價 ${d.slice(-4, -2)}/${d.slice(-2)}（即時報價暫時抓不到${g ? `：鉅亨 ${g.cnyes || '—'}、Google ${g.gas}、快速 ${g.fast}` : ''}）`;
+    qNote.day = d;
+    setQuoteState('bad', `先看 ${d.slice(-4, -2)}/${d.slice(-2)} 收盤　重試`);
   }
-  for (const id of missing) {
-    const el = $(`#wl-quote-${id}`);
-    if (!el) continue;
-    const c = closes[id];
-    if (!c || c.close == null) { wlSetQuote(el, `<div class="wl-change flat">無資料</div>`); continue; }
-    const chg = c.change || 0;
-    const prev = c.close - chg;
-    const pct = prev ? (chg / prev) * 100 : 0;
-    wlSetQuote(el, `<div class="wl-price">${numFmt(c.close, 2)}</div><div class="wl-change ${signClass(chg)}">${chg >= 0 ? '+' : ''}${numFmt(chg, 2)} (${pctFmt(pct)})</div>`);
-  }
+  for (const id of missing) { const c = closes[id]; if (c && c.close != null) paint(id, c); else wlPaintQuote(id, null); }
 }
 
 // ---- 即時 ----
@@ -1506,21 +1783,11 @@ document.addEventListener('DOMContentLoaded', () => {
   // 訪客第一次用新版：清掉這台以前存的擁有者清單（之前清單是公開讀的）。擁有者填密碼後會從後端重新同步。
   if (!isOwner() && !localStorage.getItem('guest_v1')) { wipeOwnerLocal(); localStorage.setItem('guest_v1', '1'); }
   groups = loadGroupsLocal();
+  groupsHadLocal = !!groups;
   normalizeGroups();
+  if (isOwner() && (lsGet('groups_dirty') !== '1' || !lsGet('groups_base'))) lsSet('groups_base', JSON.stringify(groups));
   renderWatchlist();
-  // Order matters: merge the flat list first so group ids from the backend aren't pruned.
-  if (isOwner()) (async () => {
-    // 清單和分頁同時向後端要（原本依序要，等兩次 Apps Script）；套用時仍先清單後分頁
-    // 2026-12-24 修：開 App 一定等後端最新的一份（原本等超過 1.5 秒就拿手機裡的舊分頁，之後再加股票會把別台改過的分頁蓋掉）
-    BK.drop('list'); BK.drop('groups');
-    const groupsP = Backend.getGroups();
-    groupsP.catch(() => {});
-    let listOk = true;
-    try { await syncWatchlistFromBackend(); } catch (e) { listOk = false; console.warn('watchlist sync failed', e); toastWarn(/token|密碼/.test(e.message) ? new Error('擁有者密碼不正確或已失效，清單沒有同步。請到「更多 → 設定」重新填。') : e); }
-    // 清單沒抓到時不套用分頁：分頁裡的股票會全部被當成「不在清單」剪掉，之後一存就把空分頁蓋上後端
-    if (listOk) try { await syncGroupsFromBackend(groupsP); } catch (e) { console.warn('groups sync failed', e); normalizeGroups(); saveGroups(false); }
-    renderWatchlist();
-  })();
+  if (isOwner()) syncNow();
 
   // 報價即時性：盤中首頁每 20 秒更新；手機從背景切回來（或過了一段時間再打開）立刻更新。
   setInterval(() => {
@@ -1544,6 +1811,7 @@ document.addEventListener('DOMContentLoaded', () => {
     hiddenAt = 0;
     if (Date.now() - lastResume < 1500) return;
     lastResume = Date.now();
+    if (isOwner() && !syncing) { if (!groupsSynced) syncNow(); else if (lsGet('groups_dirty') === '1') { pushTries = 0; pushGroups(); } }
     if (homeActive()) refreshWatchlistQuotes();
     else if (currentStock && $('#screen-detail').classList.contains('active') && $('#pane-rt').classList.contains('active')) loadRealtime(true);
     else if (currentStock && $('#screen-detail').classList.contains('active') && $('#pane-kline').classList.contains('active')) { refreshHeaderQuote(); loadKline(true); }
@@ -1555,6 +1823,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // 快取先顯示了舊資料、新資料回來了 → 馬上換上去
   window.addEventListener('bk-fresh', e => {
     const key = e.detail;
+    if (key === 'scores') { if (wlRendered.length) paintScores(wlRendered); return; }
     if (homeActive() && wlList.length && key === Backend.quoteKey(wlList)) paintWatchlistQuotes(wlList, Backend.quotePeek(wlList) || {}, true);
     else if (currentStock && $('#pane-rt').classList.contains('active') &&
       (key === `i_${currentStock.stock_id}` || key === Backend.quoteKey([currentStock]))) loadRealtime(true);
@@ -1562,25 +1831,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   $('#btn-group-menu').addEventListener('click', openGroupMenu);
   $('#wl-updated').addEventListener('click', () => {
-    if ($('#wl-updated').classList.contains('stale')) {  // 紅字「不是最新」：直接清掉暫存報價、整頁重新載入
-      try { Object.keys(localStorage).filter(k => k.startsWith('bk_q_')).forEach(k => localStorage.removeItem(k)); } catch (e) {}
-      location.reload();
-      return;
-    }
-    openQuoteLog();
-  });
-  paintScoreModeBtn();
-  $('#wl-score-mode').addEventListener('click', () => {
-    scoreMode = scoreMode === 'safe' ? 'aggr' : 'safe';
-    try { localStorage.setItem('score_mode', scoreMode); } catch (e) {}
-    paintScoreModeBtn();
-    paintScores(wlRendered);
-  });
-  $('#wl-sort').addEventListener('click', () => {
-    const i = WL_SORTS.findIndex(x => x[0] === wlSortMode);
-    wlSortMode = WL_SORTS[(i + 1) % WL_SORTS.length][0];
-    try { localStorage.setItem('wl_sort2', wlSortMode); } catch (e) {}
-    applyWatchlistSort(wlRendered);
+    const st = $('#wl-updated').dataset.state;
+    if (st === 'old') reloadFresh();                    // 停在前幾天：清掉暫存報價、整頁重新載入
+    else if (st === 'bad') refreshWatchlistQuotes();    // 這次沒抓到：立刻再試
+    else openQuoteLog();
   });
   $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
 
