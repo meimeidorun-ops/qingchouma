@@ -630,7 +630,7 @@ async function openRank() {
       return `<div class="rk-row" role="button" tabindex="0" data-i="${i}">
         <span class="rk-no">${i + 1}</span>
         <div class="rk-name"><b>${mkEsc(r.name || r.id)}</b>${r.score != null ? ` <span class="sc-badge has ${scoreClass(r.score)}" data-score="1">${r.score}</span>` : ''}<br><span class="dim">${r.sector ? '' : `${r.id}${watched.has(r.id) ? ' ★' : ''}　`}${r.sub}</span></div>
-        <div class="rk-val">${r.sector ? `<b class="${signClass(p.pct)}">${pctFmt(p.pct)}</b>` : `<b class="${signClass(p.pct)}">${p.close != null ? numFmt(p.close, 2) : '—'}</b> <span class="${signClass(p.pct)}">${p.pct != null ? pctFmt(p.pct) : ''}</span>`}${r.main ? `<br><b class="${r.cls}">${r.main}</b>` : ''}</div>
+        <div class="rk-val">${r.sector ? `<b class="${signClass(p.pct)}">${pctFmt(p.pct)}</b>` : `<b class="${signClass(p.pct)}">${p.close != null ? numFmt(p.close, 2) : '—'}</b> <span class="${signClass(p.pct)}">${p.pct != null ? pctFmt(p.pct) : ''}</span>`}${r.main ? `<br><b class="${r.cls}">${r.main}</b>` : ''}${r.main2 ? `<br><b class="${r.cls2}">${r.main2}</b>` : ''}</div>
       </div>`;
     }).join('') + '<div class="branch-note">資料來源：證交所、櫃買中心每天公布的全市場資料（法人約 17:30～19:30、融資約 21:40 更新到這裡），盤中價格來自鉅亨即時報價。資訊整理，非投資建議。</div>';
     box.querySelectorAll('.rk-row').forEach(el => el.addEventListener('click', e => {
@@ -648,9 +648,9 @@ async function openRank() {
       Rank.scroll = sc ? sc.scrollTop : 0;
       Rank.fromRank = true;
       navStocks = Rank.rows.map(x => ({ stock_id: x.id, stock_name: x.name || x.id }));  // 上一檔／下一檔跟著排行順序
-      // 用月K MACD 條件選出來的 → 直接開月K＋MACD＋還原權息（只限這次，不改使用者存的設定）
-      const mm = Rank.cat === 'screen' && typeof scrMmKey === 'function' && scrMmKey();
-      openStock(navStocks[Number(el.dataset.i)], mm ? { keepTab: 'kline', klTmp: true } : {});
+      // 用週K／月K MACD 條件選出來的 → 直接開那個週期＋MACD＋還原權息（兩個都勾開週K；只限這次，不改使用者存的設定）
+      const iv = Rank.cat === 'screen' && typeof scrWkKey === 'function' && (scrWkKey() ? '1w' : scrMmKey() ? '1M' : null);
+      openStock(navStocks[Number(el.dataset.i)], iv ? { keepTab: 'kline', klTmp: iv } : {});
     }));
   } catch (e) {
     if (seq === Rank.seq) sum.textContent = '';  // 上一個分類的說明不要留著

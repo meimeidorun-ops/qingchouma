@@ -62,6 +62,7 @@ const KL_PERIOD = { '1w': { kind: 'w', name: '週', show: 52, ma: [{ n: 10, colo
 const klPeriod = () => KL_PERIOD[klineInterval] || null;
 klineOpts.indW = (() => { const v = localStorage.getItem('kl_ind_w'); return v == null ? 'macd' : v; })();
 // 2026-12-24：從「月K MACD」選股點進來 → 暫時切 月K＋MACD＋還原權息；不寫 localStorage，離開後照存的設定還原
+// 2026-12-25：週K MACD 同樣做法；klTmpSet 傳要暫時切的週期 '1w'／'1M'
 let klTmp = null;  // 原本的週期；null＝沒有暫時切換
 function klSetInterval(v) {
   klineInterval = v;
@@ -74,7 +75,9 @@ function klTmpSet(on) {
     klTmp = klineInterval;
     klineOpts.indW = 'macd';
     klAdjOn = true;
-    klSetInterval('1M');
+    klSetInterval(on);
+  } else if (on) {
+    klSetInterval(on);
   } else if (!on && klTmp != null) {
     const v = klTmp, s = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
     klTmp = null;
@@ -682,7 +685,7 @@ function stepStock(delta) {
   const cur = ($('.tab-btn.active') || {}).dataset, tc = $('.tab-content'), top = tc.scrollTop;
   const stay = $('#pane-' + (cur && cur.tab));
   const holdH = stay ? stay.scrollHeight : 0;
-  openStock({ stock_id: next.stock_id, stock_name: next.stock_name }, { keepTab: wantTab || (cur && cur.tab), klTmp: klTmp != null, step: true });
+  openStock({ stock_id: next.stock_id, stock_name: next.stock_name }, { keepTab: wantTab || (cur && cur.tab), klTmp: klTmp != null && klineInterval, step: true });
   // 捲到一半換下一檔（例如一檔一檔看「籌碼總覽」）→ 停在同一個位置
   if (stay && stay.classList.contains('active')) restoreTop(top, holdH);
 }
@@ -703,12 +706,12 @@ async function openStock(stock, opts = {}) {
   if (!opts.step) {
     if (!$('#screen-detail').classList.contains('active')) stockStack = [];
     else if (currentStock && currentStock.stock_id !== stock.stock_id) {
-      stockStack.push({ stock: currentStock, nav: navNow, tab: ($('.tab-btn.active') || { dataset: {} }).dataset.tab, top: $('.tab-content').scrollTop, klTmp: klTmp != null });
+      stockStack.push({ stock: currentStock, nav: navNow, tab: ($('.tab-btn.active') || { dataset: {} }).dataset.tab, top: $('.tab-content').scrollTop, klTmp: klTmp != null && klineInterval });
       if (stockStack.length > 20) stockStack.shift();
     }
   }
   currentStock = stock;
-  klTmpSet(!!opts.klTmp);
+  klTmpSet(opts.klTmp);
   if (!navStocks.some(s => s.stock_id === stock.stock_id)) navStocks = homeActive() && wlRendered.some(s => s.stock_id === stock.stock_id) ? wlShown() : [];
   navNow = navStocks;
   updateNavButtons();
