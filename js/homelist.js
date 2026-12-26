@@ -126,7 +126,7 @@ function wlApplyFilter() {
 function wlFootPaint() {
   const n = wlRendered.length, I = wlMk('inst'), d = I && I.days[I.days.length - 1], hit = wlFilter && wlHit[wlFilter];
   wlSet($('#wl-foot-t'), !n ? '' : hit ? `<button type="button" class="wl-all" data-f="">看全部 ${n} 檔</button>`
-    : `${n} 檔${d ? `・法人資料到 ${d.slice(5).replace('-', '/')}` : ''}${qNote.src ? `・股價 ${qNote.src}` : ''}<br>長按一檔可以釘選、搬移、移除`);
+    : `${n} 檔${d ? `・法人資料到 ${d.slice(5).replace('-', '/')}` : ''}${qNote.src ? `・股價 ${qNote.src}` : ''}<br>左滑移除・右滑換清單・頂端下拉新增・長按更多<br><button type="button" class="wl-add" data-add>＋ 新增股票</button>`);
 }
 $('#wl-scroll').addEventListener('click', e => {
   const f = e.target.closest('[data-f]');

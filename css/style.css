@@ -1839,3 +1839,15 @@ em.brt-b { font-style: normal; } .br2 .brt-tag { margin: 0 4px 0 0; } .brt-tag u
 #report-body .how { margin-top: 12px; }
 @media (max-height: 480px) and (orientation: landscape) { #report-body .gt-grid { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 350px) { .rp-h, #report-body .section-label { padding-left: 12px !important; padding-right: 12px !important; } .rp-i, .rp-l, .rp-ul, .rp-p, .rp-say, #report-body .how { margin-left: 12px; margin-right: 12px; } .rp-bar { margin-left: 12px; margin-right: 12px; } .rp-f { margin-left: 12px; margin-right: 12px; } .rp-i > div { grid-template-columns: 88px 1fr 58px 54px; gap: 4px; } .rp-i .n small { margin-left: 4px; } .rp-i > div > b { font-size: 15px; } .rp-c .rp-s > div small { display: none; } .rp-big { font-size: 19px; } .rp-f hr { margin: 3px 8px; } .rp-f h4 { padding: 6px 8px; } .rp-c .hd span:first-child { display: none; } .rp-c .hd { justify-content: flex-end; } #report-body .gt b { font-size: 15px; } }
+
+/* 清單手勢（v152，js/swipe.js）：左滑移除、右滑換清單、下拉新增 */
+#watchlist { position: relative; }
+#watchlist .wl-item.sw { z-index: 1; background: var(--bg); }
+#watchlist .wl-item.sw-anim { transition: transform .18s var(--ease); }
+.sw-bar { position: absolute; left: 0; right: 0; z-index: 0; display: flex; justify-content: space-between; overflow: hidden; }
+.sw-bar > * { display: none; align-items: center; height: 100%; padding: 0; border: 0; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.sw-bar.left { background: #D9283C; justify-content: flex-end; } .sw-bar.left .sw-del { display: flex; justify-content: center; min-width: 88px; background: none; color: #fff; }
+.sw-bar.right { background: var(--bg-2); } .sw-bar.right .sw-move { display: flex; padding-left: 16px; color: var(--accent); } .sw-bar.right.armed { background: var(--accent); } .sw-bar.right.armed .sw-move { color: #1A1300; }
+#wl-pull { display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 13px; color: var(--t3); } #wl-pull.on { color: var(--accent); font-weight: 600; }
+#wl-scroll { overscroll-behavior-y: contain; overflow-x: hidden; }
+.wl-add { min-height: 44px; margin-top: 8px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--bg-1); color: var(--accent); font-size: 14px; font-weight: 600; }

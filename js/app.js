@@ -1071,12 +1071,13 @@ const WL_SORTS = [['score', '分數 高→低', '分數'], ['up', '漲最多', '
   ['pe', '本益比 低→高', '本益比低'], ['inst', '法人買最多', '法人買最多'], ['code', '代號', '代號'], ['custom', '自己排', '自己排']];
 const wlLiveSort = () => ['up', 'down', 'money', 'pe'].includes(wlSortMode);
 const wlTouch = { on: false, at: 0 };
-const wlHold = () => wlTouch.on || Date.now() - wlTouch.at < 3000 || $('#modal').classList.contains('active');
+const wlHold = () => wlTouch.on || (typeof wlSwipeOpen === 'function' && wlSwipeOpen()) || Date.now() - wlTouch.at < 3000 || $('#modal').classList.contains('active');
 function applyWatchlistSort(list, auto) {
   const box = $('#watchlist');
   if (typeof wlPaintSortBtn === 'function') wlPaintSortBtn();
   const items = [...box.querySelectorAll('.wl-item')];
   if (!items.length || list !== wlRendered || (auto && wlHold())) return;
+  if (typeof wlSwipeClose === 'function') wlSwipeClose(true);  // 列要換位置了，滑開的那列先收起來
   const order = new Map(list.map((s, i) => [s.stock_id, i]));
   const q = Backend.quotePeek(list) || {};
   const day = typeof Mk !== 'undefined' && Mk.cache.day && Mk.cache.day.data._map;  // 沒即時報價就用收盤檔

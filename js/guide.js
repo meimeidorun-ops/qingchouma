@@ -78,8 +78,8 @@ const GUIDE_TERMS = [
 
 // [圖示, 想做的事, 路徑, 動作]
 const GUIDE_TASKS = [
-  ['star', '把股票加進自選', '自選 → 右上搜尋 → 點 ☆', () => guideSearch()],
-  ['edit', '整理清單', '自選 → 長按一檔，或右上 ⋯ → 編輯股票', () => { goHome(); if (getWatchlist().length) openGroupMenu(); }],
+  ['star', '把股票加進自選', '自選 → 清單頂端往下拉（或右上搜尋）→ 點 ☆', () => guideSearch()],
+  ['edit', '整理清單', '自選 → 左滑移除、右滑換清單；右上 ⋯ → 編輯股票', () => { goHome(); if (getWatchlist().length) openGroupMenu(); }],
   ['list', '換排序、多看一個數字', '自選 → 清單左上角的「排序」', () => { goHome(); if (getWatchlist().length) openWlPanel(); }],
   ['report', '看法人今天買賣什麼、錢往哪走', '自選 → 右上盤後報告', () => openReport()],
   ['book', '看公司在做什麼、賺不賺錢', '個股 → 即時 → 最上面的公司介紹', () => { guideStock('rt'); openCompany(currentStock); }],
