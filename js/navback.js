@@ -64,6 +64,6 @@ window.addEventListener('load', () => {
   let b = null;
   try { b = JSON.parse(sessionStorage.qc_back || 'null'); sessionStorage.removeItem('qc_back'); } catch (e) {}
   if (!b || Date.now() - b[1] > 30000) return;
-  const go = { 'screen-global': () => openGlobal(), 'screen-index': () => openIndex(), 'screen-rank': () => openRank() }[b[0]];
+  const go = { 'screen-global': () => openGlobal(), 'screen-index': () => openIndex(), 'screen-rank': () => openRank(), 'screen-report': () => openReport() }[b[0]];
   if (go && document.querySelector('#screen-home.active')) go();
 });
