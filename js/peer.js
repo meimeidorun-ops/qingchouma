@@ -8,7 +8,8 @@ const PeShard = {};
 async function peShard(id) {
   const k = String(id).slice(0, 2);
   if (!PeShard[k] || Date.now() - PeShard[k].at > 6 * 3600e3) {
-    PeShard[k] = { at: Date.now(), p: fetchT(`mk/pe/${k}.json?t=${Math.floor(Date.now() / 36e5)}`).then(r => r.ok ? r.json() : null).catch(() => null) };
+    const ent = PeShard[k] = { at: Date.now() };  // 沒抓到就不留（原本斷線一次，6 小時內都看不到）
+    ent.p = fetchT(`mk/pe/${k}.json?t=${Math.floor(Date.now() / 36e5)}`).then(r => { if (!r.ok) ent.at = 0; return r.ok ? r.json() : null; }).catch(() => { ent.at = 0; return null; });
   }
   return PeShard[k].p;
 }

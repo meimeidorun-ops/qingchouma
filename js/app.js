@@ -364,10 +364,12 @@ const tabSeq = {};
 function tabTicket(k) { return (tabSeq[k] = (tabSeq[k] || 0) + 1); }
 function tabLive(k, t, stock) { return tabSeq[k] === t && (stock === undefined || stock === currentStock); }
 let modalBack = null;  // 彈窗第二層的「返回上一層」；開新彈窗或關掉就清掉
+let modalAt = 0;     // 什麼時候打開的：剛打開 0.4 秒內點到背景不關（連點兩下時第二下會落在背景）
 let modalSeq = 0;  // 每開一次彈窗 +1；彈窗內容晚回來時比對，避免蓋掉後來開的彈窗
 
 function showModal(html) {
   modalSeq++;
+  if (!$('#modal').classList.contains('active')) modalAt = Date.now();
   modalBack = null;
   $('#modal-card').innerHTML = html;
   $('#modal-card').scrollTop = 0;
@@ -650,6 +652,7 @@ $('#btn-back').addEventListener('click', e => {  // 要第一個掛上（排行�
   if (p.jump) document.querySelector(`.tab-btn[data-tab="${p.tab}"]`).click();
   else openStock(p.stock, { keepTab: p.tab, klTmp: p.klTmp, step: true });
   restoreTop(p.top);
+  if (p.co) openCompany(p.stock, p.co);  // 從公司介紹點出去的 → 面板重開、停在原本看到的位置
 }, true);
 // 同一檔裡從連結跳到別的頁籤（獲利 →「跟同業一檔一檔比」）：按 ‹ 回原本那頁；之後自己換頁籤或換股就不算
 function jumpTab(tab) {
@@ -2020,7 +2023,7 @@ document.addEventListener('DOMContentLoaded', () => {
     else if (st === 'bad') refreshWatchlistQuotes();    // 這次沒抓到：立刻再試
     else openQuoteLog();
   });
-  $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' || (e.target.closest && e.target.closest('[data-close]'))) closeModal(); });
+  $('#modal').addEventListener('click', (e) => { if ((e.target.id === 'modal' && Date.now() - modalAt > 400) || (e.target.closest && e.target.closest('[data-close]'))) closeModal(); });
 
   $('#search-input').addEventListener('input', (e) => {
     renderSearchResults(e.target.value);

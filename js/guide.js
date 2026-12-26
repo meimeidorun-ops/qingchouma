@@ -6,7 +6,7 @@
 // 文案原則：一句話講完、不用行話解釋行話；只說明資料，不寫買賣建議。
 
 const GUIDE_TABS = [
-  ['rt', '即時', '今天的價格和走勢，往下滑有籌碼總覽。'],
+  ['rt', '即時', '最上面可以看公司在做什麼，中間是今天的走勢，往下滑有籌碼總覽。'],
   ['etf', 'ETF', '市價和實際價值差多少，還有配息。', 1],
   ['kline', 'K 線', '每一根代表一段時間的漲跌，紅漲綠跌。長按圖可以看那一天的數字。'],
   ['inst', '法人', '外資、投信、自營商這三種大型機構，每天是買多還是賣多。點四格其中一格，圖就換成它。'],
@@ -82,6 +82,7 @@ const GUIDE_TASKS = [
   ['edit', '整理清單', '自選 → 長按一檔，或右上 ⋯ → 編輯股票', () => { goHome(); if (getWatchlist().length) openGroupMenu(); }],
   ['list', '換排序、多看一個數字', '自選 → 清單左上角的「排序」', () => { goHome(); if (getWatchlist().length) openWlPanel(); }],
   ['report', '看法人今天買賣什麼、錢往哪走', '自選 → 右上盤後報告', () => openReport()],
+  ['book', '看公司在做什麼、賺不賺錢', '個股 → 即時 → 最上面的公司介紹', () => { guideStock('rt'); openCompany(currentStock); }],
   ['people', '看是誰在買', '個股 → 法人', () => guideStock('inst')],
   ['scale', '看現在貴不貴', '個股 → 獲利 → 最上面的本益比', () => guideStock('profit')],
   ['coin', '看公司生意好不好', '個股 → 營收', () => guideStock('revenue')],
