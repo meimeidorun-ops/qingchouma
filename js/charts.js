@@ -90,7 +90,7 @@ function chartTouchGuard(el) {
   let x0 = 0, y0 = 0, t0 = 0, moved = false, pressing = false, sticky = false, timer = null, last = 0, down = false;
   el._qcOff = () => { down = false; if (!pressing) sticky = false; };  // 圖重建後十字線已經不在，別再擋捲動
   // 手指還在圖上（拖曳、兩指縮放）或剛離開 1 秒內（還在滑動）也算，免得圖在手勢中途被換掉
-  el._qcHold = () => { const t = Date.now() - last; return pressing || (down && t < 30000) || t < 1000 || (sticky && t < 30000); };
+  el._qcHold = () => { const t = Date.now() - last; return pressing || (down && t < 30000) || t < 1000 || (sticky && t < 120000); };  // 十字線留著時 2 分鐘內不換新圖（2026-12-31 前 30 秒，看到一半線會不見）
   el.addEventListener('touchstart', e => {
     last = Date.now(); down = true;
     if (e.touches.length !== 1) { pressing = false; clearTimeout(timer); return; }
@@ -351,6 +351,7 @@ function renderKLine(container, priceRows, opts = {}) {
   }
 
   setPaneHeights(chart, paneIdx - 2);
+  klCloseLine(chart, container, candleSeries, priceRows);
   if (opts.visibleBars) chart._window = opts.visibleBars;
   showAllBars(chart, priceRows.length);
   if (opts.infoEl) klineInfo(chart, opts.infoEl, priceRows, { refBy: opts.refBy, refNm: opts.refNm, auto: opts.auto, maList, instRows, showInst, volUnit: opts.noVol ? '' : (opts.volUnit || '張'), dec: opts.dec ?? 2, intraday, liveLast: opts.liveLast,
@@ -361,6 +362,22 @@ function renderKLine(container, priceRows, opts = {}) {
   if (opts.topLab) { subs.push({ pane: 0, name: '', val: opts.topLab }); candleSeries.priceScale().applyOptions({ scaleMargins: { top: 0.32, bottom: 0.1 } }); }
   if (PL || opts.hiLo || opts.adjBadge) { try { klOverlay(chart, container, candleSeries, priceRows, subs, opts); } catch (e) { /* 疊層失敗不影響 K 線 */ } }
   return chart;
+}
+
+// 2026-12-31（許願池「長按 K 棒要像籌碼K線一樣，十字標在當天收盤價」）：橫線不跟手指高度，固定停在選到那根的收盤價，右軸標數字。
+// 不用套件的磁吸模式：會吸到最近的均線，手指在副圖時也不會標主圖。setCrosshairPosition 不會再觸發事件，不會繞圈。
+// 拖到最右邊空白＝最新一根（跟上方資訊列一致）；點一下離開時沒有 point，線由套件自己清掉。
+function klCloseLine(chart, container, candle, rows) {
+  const W = 'rgba(255,255,255,0.85)', LB = '#000000', ln = { color: W, width: 1, style: 0, labelBackgroundColor: LB };
+  chart.applyOptions({ crosshair: { horzLine: ln, vertLine: ln } });
+  const by = new Map(rows.map(r => [String(r.date), r])), last = rows[rows.length - 1];
+  container.classList.remove('kl-on');
+  chart.subscribeCrosshairMove(p => {
+    const r = !p || !p.point ? null : p.time != null ? by.get(String(p.time)) : p.logical >= rows.length ? last : null;
+    const on = !!r && Number.isFinite(r.close);
+    if (on) chart.setCrosshairPosition(r.close, r.date, candle);
+    container.classList.toggle('kl-on', on);
+  });
 }
 
 // 2026-12-17（許願池「可以改成這樣」，仿籌碼K線）：K 線上面的 HTML 疊層
