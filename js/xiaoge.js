@@ -14,35 +14,45 @@ const XG_POS = '位階＝(收盤−月線)÷(2 倍標準差)×10：上軌 +10、
 function xgPct(x, d = 1) { return x == null ? '—' : pctFmt(x * 100, d); }
 function xgTrend(t) { return { up: '月線往上', flat: '月線走平', dn: '月線往下', mix: '月線不明' }[t] || ''; }
 
+// ================= 畫面（2026-12-31，v154 重做）：一張主卡＋四個分頁＋一列一條位置圖；統計和規則收進 ⓘ，但「沒有比較好」那句固定留著 =================
 function xgStatLine(st, key, name) {
   const s = st && st.sigs && st.sigs[key];
-  if (!s || !s['20'] || !s['20'].n) return `<div class="xg-st obs">${name}：還沒有回測資料</div>`;
+  if (!s || !s['20'] || !s['20'].n) return `${name}：還沒有回測資料。`;
   const a = s['20'], b = s['5'] || {};
-  return `<div class="xg-st ${s.ok ? 'ok' : 'obs'}">${s.ok ? '有統計支持' : '觀察（未通過回測）'}｜${name} ${st.from ? st.from.slice(0, 4) : ''}～ 共 ${a.n.toLocaleString()} 次：買進後 20 日比同流動性股票平均 ${pctFmt(a.ex, 2)}、扣成本 ${pctFmt(a.net, 2)}、勝率 ${a.win}%（t ${a.t}）；5 日 ${pctFmt(b.ex, 2)}。${mkEsc(s.why || '')}</div>`;
+  return `<b>${name}</b>：${st.from ? st.from.slice(0, 4) : ''} 年起共 ${a.n.toLocaleString()} 次。隔天收盤買、抱 20 天，比同一天類似的股票平均 ${pctFmt(a.ex, 2)}，扣掉成本 ${pctFmt(a.net, 2)}，贏過的比例 ${a.win}%（t ${a.t}）；抱 5 天 ${pctFmt(b.ex, 2)}。${s.ok ? '有統計支持。' : mkEsc(s.why || '沒有通過。')}`;
 }
-
-function xgRow(r, kind, inWl) {
-  const pct = r.pct == null ? null : r.pct * 100;
-  let sub;
-  if (kind === 'floor' || kind === 'wait') sub = `乖離 <b class="down">${xgPct(r.dev)}</b>／門檻 ${xgPct(r.thr)}｜位階 ${r.pos ?? '—'}｜量 ${r.volx ?? '—'} 倍`;
-  else if (kind === 'punish') sub = `${mkEsc(r.period || '')} ${mkEsc(r.measure || '')}｜位階 ${r.pos ?? '—'}｜${xgTrend(r.trend)}${r.zone ? `<span class="xg-zone">${r.zone}</span>` : ''}`;
-  else if (kind === 'lz') sub = `位階 ${r.pos ?? '—'}｜月線 5 日 ${xgPct(r.slope)}｜比 60 日低點 ${xgPct(r.run, 0)}`;
-  else sub = `位階 ${r.pos ?? '—'}｜量 ${r.volx ?? '—'} 倍｜乖離 ${xgPct(r.dev)}`;
+const xgLow = v => v == null ? '—' : v < 0 ? `比月線低 ${Math.abs(v * 100).toFixed(1)}%` : `比月線高 ${(v * 100).toFixed(1)}%`;
+// 處置期間「12/29~01/05」：還沒開始的寫「1/4 開始」，不然會以為今天就在處置
+function xgPeriod(p) {
+  const w = punWhen(p);
+  return !w.from ? mkEsc(p || '') : w.s === 'before' ? `<em>${w.from} 開始</em>` : w.s === 'end' ? '處置已結束' : `處置到 ${w.to}`;
+}
+function xgRow(r, kind, inWl, day) {
+  const pct = r.pct == null ? null : r.pct * 100, at = r.pos == null ? null : (r.pos + 10) / 20;
+  let sub, tr;
+  if (kind === 'floor' || kind === 'wait') {
+    sub = `${xgLow(r.dev)}・量 ${r.volx ?? '—'} 倍`;
+    const mx = r.thr ? Math.min(r.thr * 2, r.dev || 0) : -0.2;   // 最左＝月線，愈右跌愈深；金色刻度＝這檔的地板門檻
+    tr = vzTrack(r.dev == null ? null : r.dev / mx, { tick: r.thr ? r.thr / mx : null, fill: true, label: `${xgLow(r.dev)}，門檻 ${xgPct(r.thr)}` });
+  } else {
+    sub = kind === 'punish' ? `${xgPeriod(r.period, day)}${r.zone ? `<em>${r.zone}</em>` : ''}` : kind === 'lz' ? `從低點漲了 ${xgPct(r.run, 0).replace('+', '')}` : `量 ${r.volx ?? '—'} 倍`;
+    tr = vzTrack(at, { tick: 0.5, label: `位階 ${r.pos}` });      // 左＝下軌、中＝月線、右＝上軌
+  }
   return `<div class="xg-row" data-id="${r.id}" data-name="${mkEsc(r.name)}">
-    <div class="xg-l1"><span><b>${mkEsc(r.name)}</b> <span class="dim">${r.id}</span>${inWl ? ' ★' : ''}</span><span class="xg-px">${r.close != null ? r.close.toLocaleString() : '—'} <span class="${signClass(pct)}">${pctFmt(pct)}</span></span></div>
-    <div class="xg-l2">${sub}</div></div>`;
+    <div><b>${mkEsc(r.name)}</b><small>${r.id}</small>${inWl ? '<i class="st">★</i>' : ''}<span class="xg-l2">${sub}</span></div>
+    <div class="xg-tr">${tr}</div>
+    <div class="xg-px">${xgPx(r.close, pct)}</div></div>`;
 }
+const xgPx = (c, pct) => `<b>${c != null ? pxFmt(+c) : '—'}</b><span class="${signClass(pct)}">${pctFmt(pct)}</span>`;
 
-function xgMkt(x) {
-  const m = x.mkt || {}, st = (x.stats || {}).mkt;
-  const h = m.hist || [];
-  const mx = Math.max(5, ...h.map(v => v[1]));
-  const bars = h.map((v, i) => `<rect x="${i}" y="${40 - v[1] / mx * 40}" width="1" height="${v[1] / mx * 40}" fill="var(--accent2, #f5c542)"/>`).join('');
-  let txt = `<div class="xg-mkt-n">${(x.date || '').slice(5).replace('-', '/')} 收盤地板股 <b>${m.n ?? '—'}</b> 檔・到地板等出量 <b>${m.wait ?? '—'}</b> 檔<span class="dim">（股票池 ${m.base ?? '—'} 檔${m.pct != null && m.n > 0 ? `，歷史第 ${m.pct} 百分位` : ''}）</span></div>`;
-  txt += `<svg class="xg-spark" viewBox="0 0 ${Math.max(h.length, 1)} 40" preserveAspectRatio="none">${bars}</svg><div class="xg-spark-ax dim"><span>${h.length ? h[0][0].slice(5) : ''}</span><span>近一年每天地板股家數</span><span>${h.length ? h[h.length - 1][0].slice(5) : ''}</span></div>`;
-  if (st && st['20'] && st['20'].n) txt += `<div class="xg-st obs">觀察｜影片說「地板股很多（好幾頁）時容易反彈」：2019 起地板家數 ≥ 當時歷史 95 分位的日子（每 10 天最多取 1 次，${st['20'].n} 次），之後 20 日加權指數平均 ${pctFmt(st['20'].avg, 2)}（所有日子平均 ${pctFmt(st['20'].base, 2)}）、上漲 ${st['20'].up}%、最差 ${pctFmt(st['20'].worst, 1)}。樣本少、只是描述。</div>`;
-  if (m.top && m.top.length) txt += `<div class="dim xg-top">歷史最多：${m.top.map(t => `${t[0]}（${t[1]}）`).join('、')}</div>`;
-  return `<div class="xg-mkt">${txt}</div>`;
+function xgMkt(x, P) {
+  const m = x.mkt || {}, st = (x.stats || {}).mkt, h = m.hist || [], mx = Math.max(5, ...h.map(v => v[1])), n = P ? P.floor.length : m.n, w = P ? (P.nWait ?? P.wait.length) : m.wait;
+  const bars = h.map((v, i) => `<rect x="${i + 0.1}" y="${(36 - v[1] / mx * 36).toFixed(1)}" width=".8" height="${(v[1] / mx * 36).toFixed(1)}" fill="${!P && i === h.length - 1 ? '#FFD166' : '#4A5670'}"/>`).join('');
+  const info = `<b>地板股</b>＝跌到離月線很遠（跌破這檔自己近五年最低的 5%），而且當天量是平常的兩倍以上。「等出量」＝已經跌到那麼深，但量還沒放大。<br><br>
+    下面的長條是近一年每天有幾檔。${m.pct != null && m.n > 0 ? `現在的檔數比歷史上 ${m.pct}% 的日子多。` : ''}${m.top && m.top.length ? `<br>歷史上最多的幾天：${m.top.map(t => `${t[0].replace(/-/g, '/')}（${t[1]} 檔）`).join('、')}。` : ''}
+    ${st && st['20'] && st['20'].n ? `<br><br>影片說地板股很多的時候容易反彈：2019 年起檔數最多的 5% 那些日子（${st['20'].n} 次），之後 20 天大盤平均 ${pctFmt(st['20'].avg, 2)}，平常是 ${pctFmt(st['20'].base, 2)}，最差 ${pctFmt(st['20'].worst, 1)}。次數少，只是描述。` : ''}`;
+  return `<div class="vz-card xg-mkt"><div class="xg-m"><div class="vz-big"><b>${n ?? '—'}</b> 檔<small>地板股</small></div><div class="vz-big s"><b>${w ?? '—'}</b> 檔<small>等出量</small></div>${infoBtn('地板股', info)}</div>
+    <svg class="xg-spark" viewBox="0 0 ${Math.max(h.length, 1)} 36" preserveAspectRatio="none" aria-hidden="true">${bars}</svg><div class="xg-ax"><span>一年前</span><span>${mdTxt(x.date)}</span></div></div>`;
 }
 
 async function openXiaoge(keepScroll) {
@@ -51,46 +61,34 @@ async function openXiaoge(keepScroll) {
   if (!keepScroll) box.innerHTML = '<div class="loading">載入中…</div>';
   let x, day;
   try { [x, day] = await Promise.all([Mk.load('xg'), Mk.load('day').catch(() => null)]); }
-  catch (e) { box.innerHTML = `<div class="error-msg can-retry">篩選結果暫時讀不到（${errText(e)}）。每個交易日 17:30 後更新</div>`; return; }
+  catch (e) { box.innerHTML = `<div class="error-msg can-retry">篩選結果暫時讀不到：${errText(e)}</div>`; return; }
   Xg.data = x;
   try { localStorage.setItem('xg_seen', x.date); } catch (e) {}
-  const wl = new Set(getWatchlist().map(s => s.stock_id));
-  const offc = x;
+  const wl = new Set(getWatchlist().map(s => s.stock_id)), offc = x;
   const P = xgPreWindow(x) && Xg.pre && Xg.pre.base === x.date ? Xg.pre : null;
   Xg.mode = P ? 'pre' : 'official';
-  const warn = P ? '' : x.warn || (day && day.date && day.date !== x.date ? `篩選資料是 ${x.date}，最新行情是 ${day.date}（晚上更新後會對齊）` : '');
+  const warn = P ? '' : x.warn || (day && day.date && day.date > x.date ? `名單還停在 ${mdTxt(x.date)}` : '');
   let html;
   if (P) {
-    const md = `${P.day.slice(4, 6)}/${P.day.slice(6, 8)}`;
-    html = `<div class="xg-head"><div><b>${P.closed ? `${md} 收盤試算` : `盤中暫定 ${md} ${P.time.slice(0, 5)}`}</b>　<span class="dim">${P.n}/${P.total} 檔有報價${P.closed ? '' : '，每分鐘更新'}</span></div>` +
-      `<div class="xg-pre">用即時價照同一套規則試算${P.closed ? '' : '；量是盤中累積，「等出量」收盤前可能變成地板股'}。正式名單 17:30 後產生、會取代這份。回測未證實有效，只供觀察。<span class="dim">（正式名單 ${offc.date}）</span></div></div>`;
+    const md = `${+P.day.slice(4, 6)}/${+P.day.slice(6, 8)}`;
+    html = `<div class="xg-head"><em>${P.closed ? `${md} 收盤試算` : `盤中試算 ${P.time.slice(0, 5)}`}</em><span>正式名單 17:30 後出來</span></div>`;
     x = { ...offc, floor: P.floor, wait: P.wait, lz: P.lz, bbu: P.bbu, bbd: P.bbd, punish: P.punish };
-  } else {
-    html = `<div class="xg-head"><div>${x.date}　<span class="dim">更新 ${(x.updated || '').slice(5)}</span></div>${warn ? `<div class="xg-warn">⚠︎ ${mkEsc(warn)}</div>` : ''}<div class="xg-live dim" id="xg-live"></div></div>`;
-  }
-  html += xgMkt(offc);
+  } else html = `<div class="xg-head"><span>${mdTxt(x.date)} 收盤後的名單</span>${warn ? `<em>${mkEsc(warn)}</em>` : '<span id="xg-live"></span>'}</div>`;
+  html += xgMkt(offc, P);
   html += `<div class="xg-tabs">${XG_TABS.map(([k, n]) => {
     const c = k === 'floor' ? (x.floor || []).length : k === 'bb' ? (x.bbu || []).length + (x.bbd || []).length : (x[k] || []).length;
     return `<button data-k="${k}" class="${Xg.tab === k ? 'on' : ''}">${n}<small>${c}</small></button>`;
   }).join('')}</div>`;
-  const t = Xg.tab, st = x.stats;
-  html += `<details class="xg-rule"><summary>規則說明</summary><div>${XG_RULES[t]}<br>${XG_POS}</div></details>`;
-  const list = (rows, kind, empty) => rows && rows.length ? rows.map(r => xgRow(r, kind, wl.has(r.id))).join('') : `<div class="empty-hint" style="padding:8px 16px">${empty}</div>`;
-  if (t === 'floor') {
-    html += xgStatLine(st, 'floor', '地板股');
-    html += `<div class="section-label">地板股（乖離破門檻＋爆量）</div>` + list(x.floor, 'floor', '今天沒有符合的股票');
-    html += `<div class="section-label">到地板、還沒爆量<span class="dim" style="font-weight:400;font-size:12px">　乖離已破門檻，量 &lt;2 倍</span></div>` + list(x.wait, 'wait', '沒有');
-  } else if (t === 'punish') {
-    html += `<div class="xg-st obs">觀察（無歷史處置資料，未回測）｜從 2026-12-03 起每天存處置名單，累積夠了再驗證。</div>`;
-    html += `<div class="section-label">處置中（有「狀態」標籤的排前面）</div>` + list(x.punish, 'punish', '目前沒有處置股');
-  } else if (t === 'lz') {
-    html += xgStatLine(st, 'lz', '浪子回頭');
-    html += `<div class="section-label">浪子回頭（漲多、月線往上、回到位階 0～5）</div>` + list(x.lz, 'lz', '今天沒有符合的股票');
-  } else {
-    html += xgStatLine(st, 'bbu', '開布林向上') + xgStatLine(st, 'bbd', '開布林向下');
-    html += `<div class="section-label">開布林向上</div>` + list(x.bbu, 'bb', '今天沒有') + `<div class="section-label">開布林向下</div>` + list(x.bbd, 'bb', '今天沒有');
-  }
-  html += `<div class="branch-note">參考 師父商學院 EP86（權證小哥）分享的選股方式，用收盤後公開資料（還原權息價）每天整理。回測方法：訊號隔天收盤進場、持有 20 天，跟同一天同流動性股票比、扣來回成本 0.47%、分 2017～2020／2021～ 兩段都要成立才算有統計支持；門檻事先定好沒有調整。過去統計不代表未來，篩選結果不是買賣建議。</div>`;
+  const t = Xg.tab, st = x.stats, keys = { floor: [['floor', '地板股']], lz: [['lz', '浪子回頭']], bb: [['bbu', '開布林向上'], ['bbd', '開布林向下']] }[t];
+  const ok = keys && keys.every(k => st && st.sigs && st.sigs[k[0]] && st.sigs[k[0]].ok);
+  const info = `${XG_RULES[t]}<br>${XG_POS}<br><br>${keys ? keys.map(k => xgStatLine(st, ...k)).join('<br><br>') : '處置股沒有以前的名單可以驗證，2026-12-03 起每天存一份，夠多了再算。'}<br><br>參考師父商學院 EP86（權證小哥）分享的方法，用收盤後的公開資料整理。過去的統計不代表以後，這不是買賣建議。`;
+  html += `<div class="xg-obs"><span>${ok ? '過去有比較好' : keys ? '只供觀察：過去照這個買，沒有比較好' : '只供觀察：還沒辦法驗證有沒有用'}</span>${infoBtn(XG_TABS.find(k => k[0] === t)[1], info)}</div>`;
+  const list = (rows, kind, empty) => rows && rows.length ? `<div class="xg-l">${rows.map(r => xgRow(r, kind, wl.has(r.id), offc.date)).join('')}</div>` : `<div class="empty-hint s">${empty}</div>`;
+  const sec = (a, b = '') => `<div class="section-label"><span>${a}</span>${b ? `<small>${b}</small>` : ''}</div>`;
+  if (t === 'floor') html += sec('地板股', '線愈長跌愈深，金色是門檻') + list(x.floor, 'floor', '今天沒有') + sec('等出量') + list(x.wait, 'wait', '今天沒有');
+  else if (t === 'punish') html += sec('處置股', '左下軌・中月線・右上軌') + list(x.punish, 'punish', '目前沒有');
+  else if (t === 'lz') html += sec('浪子回頭', '左下軌・中月線・右上軌') + list(x.lz, 'lz', '今天沒有');
+  else html += sec('往上打開', '左下軌・中月線・右上軌') + list(x.bbu, 'bb', '今天沒有') + sec('往下打開') + list(x.bbd, 'bb', '今天沒有');
   box.innerHTML = html;
   box.querySelectorAll('.xg-tabs button').forEach(b => b.addEventListener('click', () => {
     Xg.tab = b.dataset.k; localStorage.setItem('xg_tab', Xg.tab); openXiaoge(true);
@@ -109,14 +107,14 @@ async function openXiaoge(keepScroll) {
   // 有可能有比正式名單新的行情 → 背景試算，好了就用暫定名單重畫（失敗就維持正式名單）
   if (xgPreWindow(offc)) {
     const el = box.querySelector('#xg-live');
-    if (el && !el.textContent) el.textContent = '正在用即時價試算今天的暫定名單…';
+    if (el && !el.textContent) el.textContent = '正在用現在的價格試算…';
     const p = await xgPreview(offc);
     const s = $('#screen-xg');
     if (p && s && s.classList.contains('active') && Xg.data === offc && Xg.mode === 'official') {
       const sc = $('#screen-xg .pf-scroll'), top = sc ? sc.scrollTop : 0;
       await openXiaoge(true);
       if (sc) sc.scrollTop = top;
-    } else if (!p && el && el.isConnected && el.textContent.startsWith('正在')) el.textContent = '即時價試算暫時做不到，下面是正式名單';
+    } else if (!p && el && el.isConnected && el.textContent.startsWith('正在')) el.textContent = '';
     paintXgBar();
   }
 }
@@ -239,11 +237,10 @@ async function xgLive(box, x) {
   const rows = [...box.querySelectorAll('.xg-row')];
   if (!el || !rows.length) return;
   const base = (x.date || '').replace(/-/g, '');
-  const xd = (x.date || '').slice(5).replace('-', '/');
   const stocks = [...new Set(rows.map(r => r.dataset.id))].map(id => ({ stock_id: id }));
   let q;
   try { q = await Backend.quote(stocks); } catch (e) {
-    if (twMarketOpen() && el.isConnected) el.textContent = `即時報價暫時抓不到，下面是 ${xd} 收盤價`;
+    if (twMarketOpen() && el.isConnected) el.textContent = `報價暫時抓不到`;
     return;
   }
   if (!el.isConnected) return;
@@ -254,13 +251,12 @@ async function xgLive(box, x) {
     if (!v || v.price == null || !vd || vd <= base) return;
     const pct = v.changePercent != null ? +v.changePercent : (v.prevClose ? (v.price / v.prevClose - 1) * 100 : null);
     const px = r.querySelector('.xg-px');
-    if (px) px.innerHTML = `${(+v.price).toLocaleString()} <span class="${signClass(pct)}">${pctFmt(pct)}</span>`;
+    if (px) px.innerHTML = xgPx(v.price, pct);
     n++;
     if (vd + (v.time || '') > day + last) { day = vd; last = v.time || ''; }
   });
-  if (!n) { el.textContent = twMarketOpen() ? `即時報價暫時抓不到，下面是 ${xd} 收盤價` : ''; return; }
-  const md = `${day.slice(4, 6)}/${day.slice(6, 8)}`;
-  el.textContent = `價格：${twMarketOpen() ? '即時' : '收盤'} ${md} ${last.slice(0, 5)}（${n}/${rows.length} 檔${twMarketOpen() ? '，每 20 秒更新' : ''}）｜篩選條件是 ${xd} 收盤算的`;
+  if (!n) { el.textContent = twMarketOpen() ? '報價暫時抓不到' : ''; return; }
+  el.textContent = `現價 ${twMarketOpen() ? '' : `${+day.slice(4, 6)}/${+day.slice(6, 8)} `}${last.slice(0, 5)}`;
 }
 setInterval(() => {
   const s = $('#screen-xg');

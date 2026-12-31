@@ -252,7 +252,7 @@ const RK_RUN = {
       if (x != null) rows.push({ id, v: x, big: rkP(x), c: signClass(x), sub: [top ? rkTag(top, 'g') : '', amt, top ? '' : k === 'yoy' ? `月增 ${rkP(mom)}` : `單月年增 ${rkP(yoy)}`] });
     }
     rows.sort((a, b) => b.v - a.v);
-    return { rows, day: d.revYm, left: `${m0} 月營收`, metric: { yoy: '單月年增', y3: '近 3 個月年增', ytd: '今年累計年增', mom: '比上個月', ath: '單月年增', high12: '單月年增' }[k] };
+    return { rows, day: d.revYm, left: `${m0} 月營收`, metric: { yoy: '單月年增', y3: '近 3 個月年增', ytd: `${String(d.revYm || '').slice(0, 4) === String(new Date().getFullYear()) ? '今年' : String(d.revYm || '').slice(0, 4) + ' 年'}累計年增`, mom: '比上個月', ath: '單月年增', high12: '單月年增' }[k] };
   },
   async score(P) {
     const d = await Mk.load('scores'), i = Rank.safe ? 1 : 0, N = [[2, '營收創高'], [3, '營收轉強'], [4, '近高點'], [5, '本益比低'], ...(Rank.safe ? [[6, '波動小']] : [])];

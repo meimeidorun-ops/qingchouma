@@ -28,7 +28,7 @@ async function loadRevenue() {
     let n = 1; while (n < sorted.length && L.revenue > sorted[n].revenue) n++;
     const V = val && val.s[stock.stock_id], same = V && (V[9] || val.revYm) === `${L.revenue_year}-${String(L.revenue_month).padStart(2, '0')}`, hi = same && V[7] ? V[7] : n;
     const high = L.revenue <= 0 ? '' : hi >= 120 ? '創歷史新高' : hi >= 24 ? `創 ${Math.floor(hi / 12)} 年新高` : hi >= 12 ? '創一年新高' : '';
-    const sub = [mom != null ? `月增 ${pc(mom)}` : '', ytd != null && L.revenue_month > 1 ? `今年累計年增 ${pc(ytd)}` : ''].filter(Boolean).join('　');
+    const sub = [mom != null ? `月增 ${pc(mom)}` : '', ytd != null && L.revenue_month > 1 ? `${L.revenue_year === new Date().getFullYear() ? '今年' : `${L.revenue_year} 年`}累計年增 ${pc(ytd)}` : ''].filter(Boolean).join('　');
     $('#rev-ans').innerHTML = ansHtml(`${L.revenue_year === new Date().getFullYear() ? '' : L.revenue_year + ' 年 '}${L.revenue_month} 月營收`, sdogLink(stock),
       `${fmtMoney(L.revenue)}${yoy != null ? `<small class="${signClass(yoy)}">年增 ${pctFmt(yoy, 1)}</small>` : ''}`, sub || '&nbsp;', high ? `<b>${high}</b>` : '&nbsp;');
     if (!high) $('#rev-ans .ans').lastElementChild.remove();
@@ -107,16 +107,20 @@ function divSummary(D) {
   for (const r of done) { const y = r.exDate.slice(0, 4), v = byYear.get(y) || { cash: 0, stock: 0, n: 0 }; v.cash += r.adj; v.stock += r.stock; v.n++; byYear.set(y, v); }
   const ys = [...byYear.keys()].sort().reverse();
   let run = 0; for (let i = 0; i < ys.length; i++) { if (byYear.get(ys[i]).cash > 0 && (i === 0 || Number(ys[i - 1]) - Number(ys[i]) === 1)) run++; else break; }
-  const yr = done.filter(r => r.exDate >= lastYear), sy = D.fromMk ? [] : D.list.filter(r => r.sExDate && r.sExDate >= lastYear && r.sExDate <= today && r.stock);
-  return { ttm: yr.reduce((a, r) => a + r.adj, 0), n: yr.length, small: sy.filter(r => r.stock < DIV_BIG).reduce((a, r) => a + r.stock, 0), big: sy.filter(r => r.stock >= DIV_BIG).reduce((a, r) => a + r.stock, 0), run, byYear, ys, conv: D.list.some(r => Math.abs(r.adj - r.cash) > 0.0001) };
+  const yr = done.filter(r => r.exDate >= lastYear); if (!yr.some(r => r.cash > 0)) run = 0;   // 近一年沒配現金就不能說「連續 N 年」
+  const sy = D.fromMk ? [] : D.list.filter(r => r.sExDate && r.sExDate >= lastYear && r.sExDate <= today && r.stock);
+  return { ttm: yr.reduce((a, r) => a + r.adj, 0), n: yr.filter(r => r.cash > 0).length, small: sy.filter(r => r.stock < DIV_BIG).reduce((a, r) => a + r.stock, 0), big: sy.filter(r => r.stock >= DIV_BIG).reduce((a, r) => a + r.stock, 0), run, byYear, ys, conv: D.list.some(r => Math.abs(r.adj - r.cash) > 0.0001) };
 }
 
 function divPaintTable(D, S) {
   const years = S.ys.slice(0, 8), today = twDateStr(), ds = d => d ? d.slice(2).replace(/-/g, '/') : '—';
-  $('#div-tab').innerHTML = `<div class="section-label">歷年股利 <small>元，依除息那天的年份</small></div>
+  // 2026-12-31（v154）：先看長條；中間沒配的年份也留一格（灰色短線），不會看起來像連續
+  const y1 = Number(S.ys[0]), y0 = Math.max(Number(S.ys[S.ys.length - 1]), y1 - 7), Y = []; for (let y = y0; y <= y1; y++) Y.push(y);
+  const cur = new Date().getFullYear(), bars = S.ys.length > 1 ? `<div class="vz-card div-b">${vzBars(Y.map(y => { const v = S.byYear.get(String(y)); return { v: v ? v.cash : 0, k: `'${String(y).slice(2)}`, on: y === y1 }; }), { fmt: v => numFmt(v, v >= 10 ? 1 : 2) })}</div>` : '';
+  $('#div-tab').innerHTML = `<div class="section-label">歷年現金股利 <small>元${y1 === cur ? `・${cur} 年到今天為止` : ''}</small></div>${bars}${bars ? '<details class="ix-more"><summary>看表格</summary>' : ''}
     <div class="table-wrap"><table class="data-table compact"><thead><tr><th>年度</th><th>現金股利</th><th>股票股利</th><th>配幾次</th></tr></thead><tbody>
       ${years.map(y => { const v = S.byYear.get(y); return `<tr><td>${y}</td><td>${numFmt(v.cash, 2)}</td><td>${v.stock ? numFmt(v.stock, 2) : '—'}</td><td>${v.n}</td></tr>`; }).join('')}
-    </tbody></table></div>
+    </tbody></table></div>${bars ? '</details>' : ''}
     ${S.conv ? '<p class="hint pad">股票後來變多或變少過（分割、大量配股、減資），以前的現金股利已換算成現在的一股。</p>' : ''}
     <details class="mh-more"><summary>每一次的明細${S.conv ? '（當時公布的金額）' : ''}</summary><div class="table-wrap"><table class="data-table compact"><thead><tr><th>期別</th><th>除息日</th><th>現金</th><th>股票</th><th>發放日</th></tr></thead><tbody>
       ${D.list.slice(0, 24).map(r => `<tr><td>${r.period}</td><td>${ds(r.exDate)}${r.exDate > today ? '<span class="dim">（還沒到）</span>' : ''}</td><td>${r.cash ? numFmt(r.cash, 3) : '—'}</td><td>${r.stock ? numFmt(r.stock, 2) : '—'}</td><td>${ds(r.payDate)}</td></tr>`).join('')}

@@ -43,7 +43,7 @@ function wltCalc(inst, day, id) {
   });
 }
 
-const WLT_TXT = { 2: ['大', '買', 'up big'], 1: ['小', '買', 'up'], 0: ['中', '立', ''], '-1': ['小', '賣', 'down'], '-2': ['大', '賣', 'down big'] };
+const WLT_TXT = { 2: ['大', '買', 'up big'], 1: ['小', '買', 'up'], 0: ['·', '', 'mid'], '-1': ['小', '賣', 'down'], '-2': ['大', '賣', 'down big'] };
 
 function wltBox(r, n) {
   if (!r) return `<span class="wlt-box na">—</span>`;
@@ -84,7 +84,7 @@ document.addEventListener('click', ev => {
   if (!ev.target.closest('#wl-head-help')) return;
   showModal(`<div class="modal-title">1日／5日／20日 小格子</div>
     <p class="md-p">最近 1、5、20 個交易日，<b>外資＋投信</b>合起來買超還是賣超，跟這檔平常的成交量比。</p>
-    <div class="md-legend"><span class="wlt-box up big">大<br>買</span><span class="wlt-box up">小<br>買</span><span class="wlt-box">中<br>立</span><span class="wlt-box down">小<br>賣</span><span class="wlt-box down big">大<br>賣</span><span class="md-na">「—」是 ETF 等不判斷的</span></div>
+    <div class="md-legend"><span class="wlt-box up big">大<br>買</span><span class="wlt-box up">小<br>買</span><span class="wlt-box mid">·</span><span class="wlt-box down">小<br>賣</span><span class="wlt-box down big">大<br>賣</span><span class="md-na">「·」差不多，「—」不判斷（ETF 等）</span></div>
     <div class="sh-g">其他標籤</div>
     <div class="wl-lgd">
       <b class="gold">77</b><span>評分，0～100。成交值前 350 大裡的排名，不是推薦</span>

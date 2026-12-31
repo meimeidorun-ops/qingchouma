@@ -14,7 +14,7 @@
 <script>
 // 版本號：每次改前端跟 sw.js 的 CACHE 一起 +1。所有 js/css 網址都帶這個版本，
 // 剛部署完 CDN 還沒全部換新時，才不會載到「新舊混在一起」的檔案（2026-10-13 發生過：新 radar.js 配舊 app.js → 載入失敗）。
-window.APP_V = '153';
+window.APP_V = '154';
 document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 </script>
 </head>
@@ -345,8 +345,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
       <div id="pf-midlong"></div>
       <div id="pf-advice"></div>
       <div class="range-bar" id="pf-tabs">
-        <button class="range-btn active" data-view="detail">持股明細</button>
-        <button class="range-btn" data-view="open">持有中</button>
+        <button class="range-btn active" data-view="detail">持股</button>
         <button class="range-btn" data-view="closed">已賣出</button>
       </div>
       <div id="pf-list"></div>
@@ -361,17 +360,19 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
       <div class="spacer"></div>
     </div>
     <div class="pf-scroll">
-      <div class="range-bar" id="rd-range">
-        <button class="range-btn" data-n="1">近1日</button>
-        <button class="range-btn" data-n="5">近5日</button>
-        <button class="range-btn" data-n="10">近10日</button>
-        <button class="range-btn" data-n="20">近20日</button>
+      <div class="kl-seg" id="rd-range">
+        <button class="range-btn" data-n="1">1日</button>
+        <button class="range-btn" data-n="5">5日</button>
+        <button class="range-btn" data-n="10">10日</button>
+        <button class="range-btn" data-n="20">20日</button>
       </div>
-      <div class="range-bar">
-        <button class="range-btn" id="rd-steady">只看持續買進</button>
-        <button class="range-btn" id="rd-nohq">排除總公司</button>
+      <div class="rd-f">
+        <button class="range-btn" id="rd-steady">持續買進</button>
+        <button class="range-btn" id="rd-turn">轉賣出</button>
+        <button class="range-btn" id="rd-nohq">不看總公司</button>
+        <button class="range-btn" id="rd-noflip">不看隔日沖</button>
       </div>
-      <div class="branch-summary" id="rd-summary"></div>
+      <div class="rd-sum" id="rd-summary"></div>
       <div id="rd-list"></div>
     </div>
   </section>
@@ -450,62 +451,65 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
       <div class="spacer"></div>
     </div>
     <div class="pf-scroll">
-      <div class="range-bar" id="ix-mkt">
-        <button class="range-btn active" data-m="tse">加權指數</button>
-        <button class="range-btn" data-m="otc">櫃買指數</button>
+      <div class="kl-seg ix-mkt" id="ix-mkt">
+        <button class="range-btn active" data-m="tse">加權</button>
+        <button class="range-btn" data-m="otc">櫃買</button>
       </div>
       <div class="ix-head" id="ix-head"></div>
-      <div class="range-bar" id="ix-view">
-        <button class="range-btn" data-v="rt">即時</button>
-        <button class="range-btn active" data-v="d">日K</button>
-        <button class="range-btn" data-v="w">週K</button>
-        <button class="range-btn" data-v="m">月K</button>
-        <span style="width:6px;flex:none"></span>
-        <button class="range-btn" data-r="60">3月</button>
-        <button class="range-btn active" data-r="125">半年</button>
-        <button class="range-btn" data-r="250">1年</button>
-      </div>
-      <div class="range-bar" id="ix-layers" style="padding-top:0">
-        <button class="range-btn active" data-layer="inst">法人</button>
-        <button class="range-btn active" data-ind="">不加指標</button>
-        <button class="range-btn" data-ind="kd">KD</button>
-        <button class="range-btn" data-ind="macd">MACD</button>
-      </div>
-      <div class="legend-row" id="ix-legend">
-        <span><span class="dot" style="background:#f2c744"></span>MA5</span>
-        <span><span class="dot" style="background:#7aa2f7"></span>MA20</span>
-        <span class="dim">量＝成交值（億）；法人＝三大法人合計（億）</span>
+      <div class="ix-now" id="ix-now"></div>
+      <div id="ix-temp" hidden></div>
+      <div id="ix-val" hidden></div>
+      <div class="two-seg" id="ix-view">
+        <div class="kl-seg">
+          <button class="range-btn" data-v="rt">即時</button>
+          <button class="range-btn active" data-v="d">日K</button>
+          <button class="range-btn" data-v="w">週K</button>
+          <button class="range-btn" data-v="m">月K</button>
+        </div>
+        <div class="kl-seg" id="ix-rg">
+          <button class="range-btn" data-r="60">3月</button>
+          <button class="range-btn active" data-r="125">半年</button>
+          <button class="range-btn" data-r="250">1年</button>
+        </div>
       </div>
       <div class="kl-info" id="ix-kl-info"></div>
       <div class="chart-container tall" id="ix-chart"></div>
-      <p class="hint" id="ix-note" style="padding:4px 16px 0"></p>
-      <div id="ix-temp"></div>
-      <div id="ix-val"></div>
-
-      <div class="section-label">三大法人買賣超（億元）</div>
-      <div class="range-bar" id="ix-inst-who" style="padding-top:0">
-        <button class="range-btn active" data-w="all">合計</button>
-        <button class="range-btn" data-w="f">外資</button>
-        <button class="range-btn" data-w="t">投信</button>
-        <button class="range-btn" data-w="d">自營商</button>
-      </div>
-      <div class="chart-container" id="ix-inst-chart"></div>
-      <div class="table-wrap">
-        <table class="data-table compact" id="ix-inst-table">
-          <thead><tr><th>日期</th><th>外資</th><th>投信</th><th>自營商</th><th>合計</th></tr></thead>
-          <tbody></tbody>
-        </table>
+      <div class="ix-lay" id="ix-layers">
+        <button class="range-btn active" data-layer="inst">法人</button>
+        <button class="range-btn" data-ind="kd">KD</button>
+        <button class="range-btn" data-ind="macd">MACD</button>
+        <span id="ix-note"></span>
       </div>
 
-      <div class="section-label">融資融券</div>
+      <div class="section-label"><span>三大法人<button type="button" class="vz-i0" id="ix-inst-i" aria-label="三大法人說明"><span class="rk-i">i</span></button></span><small id="ix-who-d"></small></div>
+      <div id="ix-who3" class="vz-card"></div>
+      <details class="ix-more" id="ix-inst-more"><summary>看每一天</summary>
+        <div class="kl-seg" id="ix-inst-who">
+          <button class="range-btn active" data-w="all">合計</button>
+          <button class="range-btn" data-w="f">外資</button>
+          <button class="range-btn" data-w="t">投信</button>
+          <button class="range-btn" data-w="d">自營商</button>
+        </div>
+        <div class="chart-container" id="ix-inst-chart"></div>
+        <div class="table-wrap">
+          <table class="data-table compact" id="ix-inst-table">
+            <thead><tr><th>日期</th><th>外資</th><th>投信</th><th>自營商</th><th>合計</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </details>
+
+      <div class="section-label"><span>融資融券</span><small id="ix-mg-d"></small></div>
+      <div id="ix-mg-ans" class="vz-card"></div>
       <div class="chart-container" id="ix-margin-chart"></div>
-      <div class="table-wrap">
-        <table class="data-table compact" id="ix-margin-table">
-          <thead><tr><th>日期</th><th>融資餘額(億)</th><th>增減(億)</th><th>融券(張)</th><th>增減</th><th>券資比</th></tr></thead>
-          <tbody></tbody>
-        </table>
-      </div>
-      <p class="hint" style="padding:8px 16px 24px">資料來源：指數走勢與 K 線來自鉅亨；三大法人買賣金額、融資融券來自證交所（上市）與櫃買中心（上櫃），每個交易日傍晚更新（法人約 17:30、融資約 21:40）。資訊整理，非投資建議。</p>
+      <details class="ix-more"><summary>看每一天</summary>
+        <div class="table-wrap">
+          <table class="data-table compact" id="ix-margin-table">
+            <thead><tr><th>日期</th><th>融資(億)</th><th>增減</th><th>融券(張)</th><th>增減</th><th>券資比</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </details>
     </div>
   </section>
 
@@ -581,7 +585,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js"></script>
 <script>
 // 載入順序有意義（共用全域）；新增 js 檔加在這個清單裡
-['icons', 'api', 'backend', 'indicators', 'kpattern', 'charts', 'kladj', 'app', 'tab-chips', 'tab-fundamental', 'divtab', 'sdog', 'import', 'portfolio', 'radar', 'market', 'rank', 'taiex', 'mgratio', 'temp', 'etf', 'etfhold', 'tpcard', 'global', 'screener', 'news', 'notice', 'chipturn', 'sigstats', 'intramove', 'chipsum', 'wlextra', 'wltrend','panic', 'insight', 'peer', 'report', 'xiaoge', 'finnews', 'sectorquad', 'heatmap', 'homelist', 'swipe', 'mktcard', 'dtcard', 'backnav', 'company', 'guide', 'navbar', 'navback']
+['icons', 'viz', 'api', 'backend', 'indicators', 'kpattern', 'charts', 'kladj', 'app', 'tab-chips', 'tab-fundamental', 'divtab', 'sdog', 'import', 'portfolio', 'radar', 'market', 'rank', 'taiex', 'mgratio', 'temp', 'etf', 'etfhold', 'tpcard', 'global', 'screener', 'news', 'notice', 'chipturn', 'sigstats', 'intramove', 'chipsum', 'wlextra', 'wltrend','panic', 'insight', 'peer', 'report', 'xiaoge', 'finnews', 'sectorquad', 'heatmap', 'homelist', 'swipe', 'mktcard', 'dtcard', 'backnav', 'company', 'guide', 'navbar', 'navback']
   .forEach(n => document.write('<script src="js/' + n + '.js?v=' + APP_V + '"><\/script>'));
 </script>
 <script>

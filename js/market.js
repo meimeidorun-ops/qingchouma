@@ -273,15 +273,37 @@ async function paintIndexBar() {
   if (!box) return;
   try {
     const data = await cnyesGet('/v1/quote/quotes/TWS:TSE01:INDEX,TWS:OTC01:INDEX');
-    box.innerHTML = (data || []).map(d => {
-      const cls = signClass(d['11']);
-      const amt = d['200067'] ? `<span class="dim"> ${numFmt(d['200067'] / 1e8)}億</span>` : '';
-      return `<div class="idx-item"><span class="dim">${d['200010'] === 'TSE01' ? '加權' : '櫃買'}</span> <b class="${cls}">${numFmt(d['6'], 2)}</b> <span class="${cls}">${d['11'] >= 0 ? '+' : ''}${numFmt(d['11'], 2)}（${pctFmt(d['56'])}）</span>${amt}</div>`;
+    // 2026-12-31（v154）：左右各一個指數＋今天走勢小圖；拿掉漲跌點數（點進大盤頁看）
+    const ids = { TSE01: 'tse', OTC01: 'otc' };
+    const html = (data || []).map(d => {
+      const k = ids[d['200010']] || 'tse', cls = signClass(d['11']);
+      return `<div class="idx-item"><span class="dim">${k === 'tse' ? '加權' : '櫃買'}</span><b>${numFmt(d['6'], 0)}</b><span class="${cls}">${pctFmt(d['56'])}</span><i data-sp="${k}">${idxSpark[k] || ''}</i></div>`;
     }).join('');
+    if (box._h !== html) { box._h = html; box.innerHTML = html; }
     box.hidden = false;
     const tse = (data || []).find(d => d['200010'] === 'TSE01');
     if (tse && tse['200007'] && noteIndexDay(twTime(tse['200007']).ymd) && wlList.length) paintQuoteTime(Backend.quotePeek(wlList) || {});
+    paintIndexSpark(data || []);
   } catch (e) { /* 抓不到就維持原樣 */ }
+}
+// 今天走勢小圖：1 分鐘最多抓一次；抓不到就不畫（不影響數字）
+const idxSpark = {};
+let idxSparkAt = 0;
+async function paintIndexSpark(q) {
+  if (Date.now() - idxSparkAt < (twMarketOpen() ? 55e3 : 30 * 60e3)) return;
+  idxSparkAt = Date.now();
+  const now = Math.floor(idxSparkAt / 1000);
+  await Promise.all([['tse', 'TSE01'], ['otc', 'OTC01']].map(async ([k, s]) => {
+    try {
+      const rows = cnyesRows(await cnyesGet(`/v1/charting/history?resolution=1&symbol=TWS:${s}:INDEX&from=${now}&to=${now - 86400 * 6}&quote=1`, 8000));
+      if (!rows.length) return;
+      const day = twTime(rows[rows.length - 1].t).date, d = q.find(x => x['200010'] === s), ref = d && d['6'] != null && d['11'] != null ? d['6'] - d['11'] : null;
+      const pts = rows.filter(r => twTime(r.t).date === day).map(r => { const h = twTime(r.t).hms; return [Math.min(1, Math.max(0, (+h.slice(0, 2) * 60 + +h.slice(3, 5) - 540) / 270)), r.c]; });
+      idxSpark[k] = vzSpark(pts, { ref });
+      const el = document.querySelector(`#idx-bar [data-sp="${k}"]`);
+      if (el) el.innerHTML = idxSpark[k];
+    } catch (e) { idxSparkAt = Date.now() - (twMarketOpen() ? 30e3 : 29 * 60e3); }
+  }));
 }
 
 // 全市場排行：2026-12-26 搬到 js/rank.js

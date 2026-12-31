@@ -147,12 +147,13 @@ const CO_CORE = { once: '，但有一次性收入', flat: '，本業大約打平
 function coVerdict({ e4, p4, last, lq, n4, pn4, ytd }, o, kind, tk) {
   const mix = n4 != null && pn4 != null && p4 && (e4 > p4) !== (n4 > pn4);  // 每股和總額方向相反（股數變了）→ 不說比前一年多或少
   if (!last || last[4] == null) return '';
+  const yr = last[0].slice(0, 4) === String(new Date().getFullYear()) ? '今年' : `${last[0].slice(0, 4)} 年`;   // 跨年後最新一季還是去年的
   const core = kind && e4 > 0 && lq > 0 ? (tk === 'invest' && (kind === 'other' || kind === 'loss' || kind === 'flat') ? '，主要來自轉投資' : CO_CORE[kind]) : '';
   if (e4 == null) return lq > 0 ? '最近一季有賺錢' : lq < 0 ? '最近一季虧錢' : '最近一季打平';
   const a = +e4.toFixed(2), b = p4 == null ? null : +p4.toFixed(2);
   if (a === 0) return '近四季大約打平';
   if (a > 0) {
-    if (ytd < 0) return '近四季有賺，但今年虧錢';
+    if (ytd < 0) return `近四季有賺，但${yr}虧錢`;
     if (lq < 0) return kind === 'loss' ? '有賺，但本業和最近一季都虧' : '近四季有賺，但最近一季虧錢';
     if (core) return (b < 0 ? '轉虧為盈' : '有賺錢') + core;
     if (b == null) return '近四季有賺錢';
@@ -181,7 +182,7 @@ function coNums(id, { f, V, I, D, day }) {
   };
   const o = f && f.o, kind = coCore(q, o, tk);
   if (L && L[4] != null) {
-    const ytd = L[5] != null && L[0].slice(5) !== '03-31' ? `今年前 ${Math.ceil(Number(L[0].slice(5, 7)) / 3)} 季 ${coF1(L[5], 2)} 元` : '還湊不滿四季';
+    const ytd = L[5] != null && L[0].slice(5) !== '03-31' ? `${L[0].slice(0, 4) === String(new Date().getFullYear()) ? '今年' : L[0].slice(0, 4) + ' 年'}前 ${Math.ceil(Number(L[0].slice(5, 7)) / 3)} 季 ${coF1(L[5], 2)} 元` : '還湊不滿四季';
     cells.push(E.odd ? { k: '近四季 EPS', v: '—', s: '股數大變動，看獲利頁', tab: 'profit' }
       : E.e4 != null ? { k: '近四季 EPS', v: coF1(E.e4, 2), u: '元', s: E.p4 != null ? `前四季 ${coF1(E.p4, 2)} 元` : '前四季沒有資料', tab: 'profit' }
       : { k: `${coYm(L[0])} EPS`, v: coF1(L[4], 2), u: '元', s: ytd, tab: 'profit' });

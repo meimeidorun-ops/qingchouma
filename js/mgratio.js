@@ -32,7 +32,7 @@ async function mgrPaintStock(stock, tk) {
   if (!tabLive('margin', tk, stock) || !m || !m.s) return;
   const r = m.s[stock.stock_id];
   if (!r) { box.hidden = true; return; } // 沒有融資（ETF、不能信用交易、或資料沒有這檔）→ 不顯示
-  const [mr, cost, lo, hi, lots, c5, c20, isOtc] = r;
+  let [mr, cost, lo, hi, lots, c5, c20, isOtc] = r;
   const mk = isOtc ? 'otc' : 'tse', ser = (m.mkt && m.mkt[mk]) || [];
   const mkt = ser.length ? ser[ser.length - 1] : null;
   const ratio = (m.rule && m.rule.ratio && m.rule.ratio[mk]) || (isOtc ? 0.5 : 0.6);
@@ -43,16 +43,23 @@ async function mgrPaintStock(stock, tk) {
     body = `<div>融資餘額 <b>${numFmt(lots)}</b> 張（5 日 ${mgrPct(c5)}、20 日 ${mgrPct(c20)}）</div>
       <div class="mgr-dim">融資少於 ${m.rule ? m.rule.minLots : 500} 張，或大部分是一年多前買的（成本不明），不推估。</div>`;
   } else {
+    // 融資資料常比股價晚一天：等級用最新收盤重算，不然會寫「普通」但現價已經在追繳區（2026-12-31 修）
+    const dm = await Mk.dayMap().catch(() => null), px = dm && dm.get(stock.stock_id) && dm.get(stock.stock_id).close;
+    if (!tabLive('margin', tk, stock)) return;
+    const live = px && cost ? px / (cost * ratio) * 100 : null;
+    if (live && Math.abs(live / mr - 1) < 0.25) mr = live;
     const b = mgrBand(mr);
     sum = `融資維持率 <b class="${b[3]}">${b[1]}</b>・追繳約 ${numFmt(lo)}～${numFmt(hi)}`;
-    body = `<div>推估維持率 <b class="${b[3]}">${b[1]}（${b[2]}）</b></div>
-      <div>推估融資平均成本約 <b>${numFmt(cost)}</b> 元・融資成數 ${ratio * 10} 成</div>
-      <div>股價跌到約 <b>${numFmt(lo)}～${numFmt(hi)}</b> 元，平均來看會低於 130%（追繳線）</div>
-      <div>融資餘額 <b>${numFmt(lots)}</b> 張（5 日 ${mgrPct(c5)}、20 日 ${mgrPct(c20)}）</div>`;
+    const V = [lo, hi, cost, px].filter(v => v > 0), a = Math.min(...V) * 0.94, z = Math.max(...V) * 1.06, at = v => ((v - a) / (z - a) * 100).toFixed(1);
+    const lab = v => Math.max(9, Math.min(91, at(v)));
+    body = `<div class="mgx" role="img" aria-label="現價 ${px || '—'}、融資平均成本約 ${cost}、追繳區 ${lo} 到 ${hi}">
+        ${px ? `<p style="left:${lab(px)}%">現價 <b>${pxFmt(px)}</b></p>` : ''}
+        <div><u style="left:${at(lo)}%;width:${(at(hi) - at(lo)).toFixed(1)}%"></u><s style="left:${at(cost)}%"></s>${px ? `<i style="left:${at(px)}%"></i>` : ''}</div>
+        <p class="lo z" style="left:${Math.max(17, (+at(lo) + +at(hi)) / 2)}%">追繳區 ${numFmt(lo)}～${numFmt(hi)}</p><p class="lo" style="left:${lab(cost)}%">成本 ${numFmt(cost)}</p></div>
+      <div class="mgr-3"><span>融資<b>${numFmt(lots)} 張</b></span><span>5 日<b>${mgrPct(c5)}</b></span><span>20 日<b>${mgrPct(c20)}</b></span>${mkt != null ? `<span>大盤維持率<b>${mkt}%</b></span>` : ''}</div>`;
   }
   box.innerHTML = `<summary>${sum}</summary><div class="mgr-body">${body}
-    ${mkt != null ? `<div>大盤（${isOtc ? '上櫃' : '上市'}）融資維持率 <b class="${mkt < 140 ? 'mgr-warm' : ''}">${mkt}%</b></div>` : ''}
-    <div class="mgr-note">融資資料至 ${mgrMD(m.d)}${stale}（約 21 點公布）。<b>估算值、只描述，不是買賣訊號</b>：用近一年每天融資增減×收盤價推平均成本，看不到當天買賣明細與個人成本；券商是整個帳戶合併計算，同一檔裡一定有人比平均高或低。低於 130% 會被追繳，約 2 個營業日沒補足才會斷頭。處置股、除權息、減資時可能不準（處置股可能要預收款券）。</div></div>`;
+    <div class="mgr-note">估算，不是買賣訊號・${mgrMD(m.d)}${stale}${infoBtn('融資維持率怎麼估的', `推估維持率在 <b>${mr == null ? '—' : mgrBand(mr)[2]}</b>（${mr == null ? '無法估' : mgrBand(mr)[1]}），融資 ${ratio * 10} 成。<br><br>用近一年每天的融資增減 × 收盤價，推出平均成本；看不到個人成本，一定有人比平均高或低。<br><br>低於 130% 會被追繳，約 2 個營業日沒補足才會斷頭；券商是整個帳戶合併計算。<br><br>處置股、除權息、減資時可能不準。資料每天約 21 點公布。`)}</div></div>`;
   box.hidden = false;
 }
 

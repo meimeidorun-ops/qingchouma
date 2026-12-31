@@ -275,7 +275,7 @@ function renderKLine(container, priceRows, opts = {}) {
     cumSeries.setData(dts.map(d => { cum += byDate.get(d); cumBy.set(d, cum); return { time: d, value: cum }; }));
     if (PL) {
       plTop(paneIdx); plTop(paneIdx, 'inst-cum');
-      subs.push({ pane: paneIdx, name: '法人', val: i => { const d = priceRows[i].date; return byDate.has(d) ? `${sg(byDate.get(d))} 張<span class="dim">・累計 </span>${sg(cumBy.get(d))}` : '<span class="dim">—</span>'; } });
+      subs.push({ pane: paneIdx, name: '法人', val: i => { const d = priceRows[i].date; return byDate.has(d) ? `${sg(byDate.get(d), opts.volUnit === '億' ? 1 : 0)} ${opts.volUnit === '億' ? '億' : '張'}<span class="dim">・累計 </span>${sg(cumBy.get(d), 0)}` : '<span class="dim">—</span>'; } });
     }
     paneIdx++;
   }
@@ -476,7 +476,7 @@ function klineInfo(chart, el, rows, o) {
   const hold = (o.holdingRows || []).slice().sort((a, b) => a.date < b.date ? -1 : 1);
   const holdAt = d => { let v = null; for (const h of hold) { if (h.date <= d) v = h; else break; } return v; };
   const D2 = o.dec ?? 2;
-  const dp = v => D2 === 2 && o.auto && Math.abs(v) >= 500 ? 0 : D2;  // 500 元以上沒有小數（週月K 會同時有 500 上下的價格）
+  const dp = v => o.compact && Math.abs(v) >= 1e4 ? 0 : D2 === 2 && o.auto && Math.abs(v) >= 500 ? 0 : D2;  // 500 元以上沒有小數（週月K 會同時有 500 上下的價格）
   const f = (v, d = dp(v)) => v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d });
   const cls = v => v > 0 ? 'up' : v < 0 ? 'down' : '';
   const when = t => {

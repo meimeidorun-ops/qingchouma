@@ -389,6 +389,7 @@ function errText(e) {
   if (/failed to fetch|networkerror|load failed|network/i.test(m)) return '網路不穩';
   if (/timeout|逾時|abort/i.test(m)) return '等太久沒有回應';
   if (/HTTP 5|HTTP 429|Unexpected|JSON/i.test(m)) return '資料來源暫時忙不過來';
+  if (/HTTP 4/i.test(m)) return '資料來源沒有回應';
   return m || '原因不明';
 }
 // 把橫向捲動列裡的某個按鈕捲到中間（只捲那一列，不會動到整頁）
@@ -1250,7 +1251,7 @@ function paintQuoteTime(quotes, failed = false, soon = false) {  // soon：只�
   qNote.src = q.src === 'yahoo' ? 'Yahoo' : vals.some(v => v.src === 'cnyes') ? '鉅亨網' : '證交所';  // 看最新那筆的來源（一檔興櫃走備援，不代表整張都是）
   const today = !q.date || q.date === twToday(), d = q.date ? qDay(q.date) : '';
   // 2026-10-22：報價比「最近一個交易日」還舊 → 提醒＋點了可以重新整理（原本停在 10/16 也看不出異常）
-  if (q.date && q.date < expectedQuoteDay()) return soon ? setQuoteState('load', '更新中') : setQuoteState('old', `停在 ${d}　重新整理`);
+  if (q.date && q.date < expectedQuoteDay()) return soon ? setQuoteState('load', '更新中') : setQuoteState('old', `停在 ${String(d).replace(/（.*?）/, '')}　重新整理`);
   if (failed) return setQuoteState('bad', `沒更新，停在 ${today ? q.time.slice(0, 5) : d}　重試`);
   if (twMarketOpen()) {
     if (!today) return setQuoteState('open', '開盤了，等第一筆成交');
@@ -1481,7 +1482,7 @@ async function loadRealtime(silent = false) {
   rtLastLoad = Date.now();
   if (!silent || rtDone !== stock.stock_id) {
     container.innerHTML = '<div class="loading">載入中…</div>';
-    $('#rt-stats').innerHTML = rtCells([['開盤'], ['最高'], ['最低'], ['昨收'], ['漲停'], ['跌停'], ['成交量'], ['成交金額'], ['高低差']]);
+    $('#rt-stats').innerHTML = '<div class="rt-rg"></div>' + rtCells([['開盤'], ['昨收'], ['成交量'], ['漲停'], ['跌停'], ['成交額']]);
     $('#rt-book').innerHTML = isEmergingStock(stock.stock_id) ? '' : twMarketOpen() ? '<div class="bk-wrap" style="height:178px"></div>' : bkFold('', '');
     $('#rt-note').textContent = '';
   }
@@ -1534,25 +1535,21 @@ async function loadRealtime(silent = false) {
     const totalLots = q && q.vol ? q.vol : bars.reduce((s, b) => s + b.vol, 0) / 1000;
     const cls = (v) => signClass(v - prev);
     const hiQ = q && q.high != null ? q.high : hi, loQ = q && q.low != null ? q.low : lo, openQ = q && q.open != null ? q.open : bars[0].open;
-    const cells = [
-      ['開盤', pxFmt(openQ), cls(openQ)],
-      ['最高', pxFmt(hiQ), cls(hiQ)],
-      ['最低', pxFmt(loQ), cls(loQ)],
-      ['昨收', pxFmt(prev), 'flat'],
-    ];
+    // 2026-12-31（v154）：最高、最低改成一條「今天的區間」（白點＝現價、金色刻度＝昨收）
+    const nowPx = q && q.price != null ? q.price : lastBar.close, sp = hiQ - loQ;
+    const rg = `<div class="rt-rg"><span>低 <b class="${cls(loQ)}">${pxFmt(loQ)}</b></span>${sp > 0 ? vzTrack((nowPx - loQ) / sp, { tick: prev >= loQ && prev <= hiQ ? (prev - loQ) / sp : null, label: '現價在今天高低之間的位置' }) : '<span></span>'}<span>高 <b class="${cls(hiQ)}">${pxFmt(hiQ)}</b></span></div>`;
     // 2026-11-22：漲停／跌停價（鉅亨 75／76）；碰到時標示
     const lockU = q && q.limitUp && q.price >= q.limitUp, lockD = q && q.limitDown && q.price <= q.limitDown;
-    cells.push([lockU ? '漲停鎖住' : '漲停', q && q.limitUp ? pxFmt(q.limitUp) : '—', q && q.limitUp ? 'up' : 'flat']);
-    cells.push([lockD ? '跌停鎖住' : '跌停', q && q.limitDown ? pxFmt(q.limitDown) : '—', q && q.limitDown ? 'down' : 'flat']);
-    cells.push(['成交量', `${numFmt(Math.round(totalLots))} 張`, 'flat']);
-    cells.push(['成交金額', q && q.turnover ? fmtMoney(q.turnover) : '—', 'flat']);
-    cells.push(['高低差', pctFmt(((hiQ - loQ) / prev) * 100).replace('+', ''), 'flat']);
-    $('#rt-stats').innerHTML = rtCells(cells);
+    $('#rt-stats').innerHTML = rg + rtCells([
+      ['開盤', pxFmt(openQ), cls(openQ)], ['昨收', pxFmt(prev), 'flat'], ['成交量', `${numFmt(Math.round(totalLots))} 張`, 'flat'],
+      [lockU ? '漲停鎖住' : '漲停', q && q.limitUp ? pxFmt(q.limitUp) : '—', q && q.limitUp ? 'up' : 'flat'],
+      [lockD ? '跌停鎖住' : '跌停', q && q.limitDown ? pxFmt(q.limitDown) : '—', q && q.limitDown ? 'down' : 'flat'],
+      ['成交額', q && q.turnover ? fmtMoney(q.turnover) : '—', 'flat']]);
 
     const lastT = new Date((bars[bars.length - 1].t + intra.gmtoffset) * 1000);
     const hh = String(lastT.getUTCHours()).padStart(2, '0');
     const mm = String(lastT.getUTCMinutes()).padStart(2, '0');
-    $('#rt-note').textContent = twMarketOpen() && barDay === twToday() ? `走勢到 ${hh}:${mm}，每 15 秒更新，可能慢 1～2 分鐘，以右上角價格為準。` : `${lastT.getUTCMonth() + 1}/${lastT.getUTCDate()} 的走勢。虛線是前一天的收盤價。`;
+    $('#rt-note').textContent = twMarketOpen() && barDay === twToday() ? `走勢到 ${hh}:${mm}，可能慢 1～2 分鐘` : barDay === twToday() ? '' : `${lastT.getUTCMonth() + 1}/${lastT.getUTCDate()} 的走勢`;
   } catch (e) {
     if (stock !== currentStock) return;
     rtDone = stock.stock_id;

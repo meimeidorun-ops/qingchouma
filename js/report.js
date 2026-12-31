@@ -73,8 +73,10 @@ function repPaint() {
   const stock = (id, nm, sub, pct, mine) => `<div class="rp-s" role="button" tabindex="0" data-id="${id}" data-nm="${esc(nm)}"><div><span>${esc(nm)}<i>${id}${mine ? '' : star.has(id) ? ' ★' : ''}</i></span><small>${sub}</small></div>${pc(pct)}</div>`;
   const news = (t, title, id, who) => `<a class="rp-n" href="${REP_NEWS}${id}" target="_blank" rel="noopener noreferrer"><span>${esc(title)}</span><small>${who ? `${esc(who)}　` : ''}${(d => `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`)(new Date(t * 1e3 + 288e5))} ↗</small></a>`;
   let h = `<div class="ans rp-h"><div class="ans-t">${w.md}${w.bad ? `<button type="button" class="rp-bad" data-act="retry">${w.bad}</button>` : `<span>${w.s}</span>`}</div><div class="rp-big">${esc(r.head.big)}</div></div>`;
-  h += `<div class="gt-grid">${r.tiles.map(t => `<div class="gt"><span>${t.t}</span><b class="${t.c > 0 ? 'up' : t.c < 0 ? 'down' : ''}">${esc(t.v)}</b><small>${esc(t.s) || '&nbsp;'}</small></div>`).join('')}</div>`;
-  if (r.notes.length) h += sect('盤勢重點') + `<ul class="rp-ul">${r.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`;
+  // 漲跌家數那格的下面畫一條紅綠比例（2026-12-31，v154）
+  const ud = t => { const m = t.k === 'ud' && /^(\d+)／(\d+)$/.exec(String(t.v).replace(/,/g, '')); return m && +m[1] + +m[2] ? `<i class="ud" aria-hidden="true"><i style="flex:${m[1]}"></i><i style="flex:${m[2]}"></i></i>` : `<small>${esc(t.s) || '&nbsp;'}</small>`; };
+  h += `<div class="gt-grid">${r.tiles.map(t => `<div class="gt"><span>${t.t}</span><b class="${t.c > 0 ? 'up' : t.c < 0 ? 'down' : ''}">${esc(t.v)}</b>${ud(t)}</div>`).join('')}</div>`;
+  if (r.notes.length) h += sect('盤勢重點') + `<ul class="rp-ul">${r.notes.slice(0, 3).map(n => `<li>${esc(n)}</li>`).join('')}</ul>${r.notes.length > 3 ? `<details class="ix-more rp-more" data-k="notes"${Rep.open.has('notes') ? ' open' : ''}><summary>還有 ${r.notes.length - 3} 點</summary><ul class="rp-ul">${r.notes.slice(3).map(n => `<li>${esc(n)}</li>`).join('')}</ul></details>` : ''}`;
 
   // 三大法人
   h += sect('三大法人', r.instOk ? '億元' : '');

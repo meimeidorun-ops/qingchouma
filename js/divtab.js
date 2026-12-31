@@ -96,7 +96,7 @@ function divPaintAns(D, S, price) {
   if (S.small) extra.push(`另配股票股利 ${numFmt(S.small, 2)} 元${y != null || ok ? `，合計約 <b>${((y || 0) + S.small * 10).toFixed(2)}%</b>（除權後股價漲回來才算數）` : ''}`);
   if (S.big) extra.push(`近一年配股 ${numFmt(S.big, 1)} 元，等於股票分割，不算進殖利率`);
   $('#div-ans').innerHTML = ansHtml('近一年現金股利', S.n > 1 ? `配 ${S.n} 次` : '', `${S.ttm ? numFmt(S.ttm, 2) + ' 元' : '沒有配現金'}${y != null ? `<small class="t">現金殖利率 <b>${y.toFixed(2)}%</b></small>` : ''}`,
-    ...extra, S.run ? `連續 <b>${S.run}${S.run >= 8 ? ' 年以上' : ' 年'}</b>配現金` : '最近一年度沒有配現金', '<span id="div-fs">填息紀錄計算中…</span>');
+    ...extra, S.run === 1 ? '' : S.run ? `連續 <b>${S.run}${S.run >= 8 ? ' 年以上' : ' 年'}</b>配現金` : '最近一年度沒有配現金', '<span id="div-fs">填息紀錄計算中…</span>');
 }
 
 async function loadDivTab() {

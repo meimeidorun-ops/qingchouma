@@ -93,7 +93,8 @@ async function buildInsight(id) {
   // ---- 公告 ----
   const N = D.notice;
   if (N) {
-    if (N.punish[id]) con.unshift(`處置中（${N.punish[id][1]}）：撮合變慢、流動性差`);
+    const pw = N.punish[id] && punWhen(N.punish[id][1]);
+    if (pw && pw.s !== 'end') con.unshift(`${pw.s === 'before' ? `${pw.from} 起處置` : '處置中'}（到 ${pw.to}）：撮合變慢、流動性差`);
     else if (N.notice[id]) con.unshift(`列為注意股（${N.notice[id][2].slice(5)}）：近期漲跌或週轉率異常`);
   }
   const mkt = D.temp && D.temp.mkt;
@@ -110,7 +111,7 @@ async function paintInsight(stock) {
     const r = await buildInsight(stock.stock_id);
     if (!r || currentStock !== stock) return;
     const chip = (lbl, v) => { const [, t, c] = insLevel(v); return `<span class="ins-chip ${c}"><i>${lbl}</i>${t}</span>`; };
-    box.innerHTML = `<span class="ins-ic ins-lbl">規則摘要</span>${chip('基本', r.sc.fund)}${chip('估值', r.sc.val)}${chip('籌碼', r.sc.chip)}${chip('技術', r.sc.tech)}<span class="dt-score-more">重點 ›</span>`;
+    box.innerHTML = `<span class="ins-ic ins-lbl">規則摘要</span>${chip('基本', r.sc.fund)}${chip('估值', r.sc.val)}${chip('籌碼', r.sc.chip)}${chip('技術', r.sc.tech)}<span class="ins-n">優勢 ${r.pro.length}・風險 ${r.con.length}</span><span class="dt-score-more">重點 ›</span>`;
     box.onclick = () => {
       const li = (arr, cls) => arr.length ? arr.map(x => `<li class="${cls}">${x}</li>`).join('') : '<li class="dim">（沒有特別的）</li>';
       showModal(`<div class="modal-title">${mkEsc(stock.stock_name || stock.stock_id)} 規則摘要</div>

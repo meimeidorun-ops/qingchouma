@@ -248,7 +248,7 @@ function openHelp(where) {
       <div class="hp-list">${GUIDE_TABS.map(([, n, d, etf]) => `<div class="hp-def"><b>${n}</b><span>${d}${etf ? '（只有 ETF 有）' : ''}</span></div>`).join('')}</div>
       <div class="section-label" id="help-terms">名詞小辭典</div>
       <div class="hp-find"><input type="search" id="help-q" placeholder="查名詞，例如 本益比" autocomplete="off" aria-label="查名詞"></div>
-      ${GUIDE_TERMS.map(([g, a]) => `<div class="hp-grp"><div class="hp-g">${g}</div><div class="hp-list">${a.map(([n, d]) => `<div class="hp-def"><b>${n}</b><span>${d}</span></div>`).join('')}</div></div>`).join('')}
+      ${GUIDE_TERMS.map(([g, a]) => `<details class="hp-grp"><summary class="hp-g">${g}<small>${a.length}</small></summary><div class="hp-list">${a.map(([n, d]) => `<div class="hp-def"><b>${n}</b><span>${d}</span></div>`).join('')}</div></details>`).join('')}
       <div class="hp-none" hidden>沒有這個詞，換個說法試試</div>
       <div class="section-label">顏色和更新時間</div>
       <div class="hp-list">
@@ -269,7 +269,7 @@ function openHelp(where) {
       $$('#help-body .hp-grp').forEach(g => {
         let k = 0;
         g.querySelectorAll('.hp-def').forEach(d => { const hit = !q || d.textContent.toLowerCase().includes(q); d.hidden = !hit; if (hit) k++; });
-        g.hidden = !k; n += k;
+        g.hidden = !k; g.open = !!q; n += k;
       });
       $('.hp-none').hidden = n > 0;
     });

@@ -15,15 +15,17 @@ function fnAgo(t) {
 async function openFinNews() {
   showScreen('screen-fn');
   const body = document.getElementById('fn-body');
-  if (!Fn.data) body.innerHTML = '<p class="hint" style="padding:12px">載入中…</p>';
+  if (!Fn.data) body.innerHTML = '<div class="loading">載入中…</div>';
   try {
-    const r = await fetch('mk/news.json?t=' + Date.now(), { cache: 'no-store' });
+    const r = await fetchT('mk/news.json?t=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     Fn.data = await r.json();
   } catch (e) {
-    if (!Fn.data) { body.innerHTML = '<p class="hint" style="padding:12px">新聞暫時抓不到（' + fnEsc(e.message) + '）</p>'; return; }
+    if (!Fn.data) { body.innerHTML = `<div class="error-msg can-retry">新聞暫時抓不到：${fnEsc(errText(e))}</div>`; return; }
   }
   fnPaint();
+  if (!stockIndex.length) Promise.resolve(ensureStockIndex()).then(fnPaint).catch(() => {});   // 股名
+  if (!wlMk('day')) Mk.dayMap().then(fnPaint).catch(() => {});                                  // 漲跌
 }
 
 function fnPaint() {
@@ -33,20 +35,21 @@ function fnPaint() {
   const secs = d.sec || [];
   if (!secs.some(s => s.k === Fn.tab)) Fn.tab = secs[0] ? secs[0].k : 'head';
   const sec = secs.find(s => s.k === Fn.tab) || { items: [] };
-  const items = sec.items.slice().sort((a, b) => (b.tw || []).some(c => mine.has(c)) - (a.tw || []).some(c => mine.has(c)));
-  const upd = new Date(d.t * 1000);
+  const isMine = x => (x.tw || []).some(c => mine.has(c)), nMine = sec.items.filter(isMine).length;
+  if (!nMine) Fn.mine = false;
+  const items = Fn.mine ? sec.items.filter(isMine) : sec.items, upd = new Date(d.t * 1000);
+  const nameOf = c => { const r = wlDayOf(c), s = r ? null : stockIndex.find(z => z.stock_id === c); return r ? r.name : s ? s.stock_name : c; };
+  // 2026-12-31（v154）：第一則大、其餘一行一則；股票寫名字和漲跌、最多兩檔；摘要拿掉（點標題看原文）
+  const chips = x => (x.tw || []).slice().sort((a, b) => mine.has(b) - mine.has(a)).slice(0, 2).map(c => { const r = wlDayOf(c); return `<button class="fn-code${mine.has(c) ? ' mine' : ''}" data-c="${fnEsc(c)}">${mine.has(c) ? '★' : ''}${fnEsc(nameOf(c))}${r && r.pct != null ? `<b class="${signClass(r.pct)}">${pctFmt(r.pct, 1)}</b>` : ''}</button>`; }).join('');
   body.innerHTML = `
     <div class="fn-seg">${secs.map(s => `<button data-k="${s.k}" class="${s.k === Fn.tab ? 'on' : ''}">${fnEsc(s.name)}</button>`).join('')}</div>
-    <div class="fn-list">${items.length ? items.map(x => {
-      const star = (x.tw || []).some(c => mine.has(c));
-      const chips = (x.tw || []).map(c => `<button class="fn-code${mine.has(c) ? ' mine' : ''}" data-c="${fnEsc(c)}">${fnEsc(c)}</button>`).join('');
-      return `<div class="fn-item">
-        <a class="fn-title" href="https://news.cnyes.com/news/id/${encodeURIComponent(x.id)}" target="_blank" rel="noopener">${star ? '<b class="fn-star">★</b>' : ''}${fnEsc(x.title)}</a>
-        ${x.sum ? `<div class="fn-sum">${fnEsc(x.sum)}</div>` : ''}
-        <div class="fn-meta"><span>${fnAgo(x.t)}・${fnEsc(x.cat)}</span>${chips}</div>
-      </div>`;
-    }).join('') : '<p class="hint" style="padding:12px">這段目前沒有新聞</p>'}</div>
-    <p class="hint fn-foot">資料：${fnEsc(d.src || '鉅亨網')}（每段近 24 小時、分類頭條優先，最多 8 則；★＝跟你自選股有關）。整理時間 ${upd.getMonth() + 1}/${upd.getDate()} ${String(upd.getHours()).padStart(2, '0')}:${String(upd.getMinutes()).padStart(2, '0')}，早上 7 點多與傍晚會更新。只是新聞整理，不是買賣建議。</p>`;
+    ${nMine ? `<div class="fn-mine"><button type="button" class="wl-chip${Fn.mine ? ' on' : ''}" aria-pressed="${!!Fn.mine}">★ 我的自選 <b>${nMine}</b></button></div>` : ''}
+    <div class="fn-list">${items.length ? items.map((x, i) => `<div class="fn-item${i ? '' : ' big'}">
+        <a class="fn-title" href="https://news.cnyes.com/news/id/${encodeURIComponent(x.id)}" target="_blank" rel="noopener">${fnEsc(x.title)}</a>
+        <div class="fn-meta"><span>${fnAgo(x.t)}</span>${chips(x)}</div></div>`).join('') : '<div class="empty-hint">這段目前沒有新聞</div>'}</div>
+    <p class="fn-foot">${fnEsc(d.src || '鉅亨網')}・${upd.getMonth() + 1}/${upd.getDate()} ${String(upd.getHours()).padStart(2, '0')}:${String(upd.getMinutes()).padStart(2, '0')} 整理${wlMk('day') ? `・漲跌是 ${mdTxt(wlMk('day').date)} 收盤` : ''}</p>`;
+  const mb = body.querySelector('.fn-mine button');
+  if (mb) mb.addEventListener('click', () => { Fn.mine = !Fn.mine; fnPaint(); });
   body.querySelectorAll('.fn-seg button').forEach(b => b.addEventListener('click', () => {
     Fn.tab = b.dataset.k; try { localStorage.setItem('fn_tab', Fn.tab); } catch (e) { /* ignore */ }
     fnPaint();

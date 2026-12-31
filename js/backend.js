@@ -295,7 +295,7 @@ const Backend = {
 
   // 單一分點近期買超／賣超哪些股票（period 1=近1日、5=近5日）。Returns {date, buy:[{id,name,buy,sell,net}], sell:[...]}
   async branchTop(b, bhid, period = 1) {
-    const json = await gasGet(`action=branchTop&b=${encodeURIComponent(b)}&bhid=${encodeURIComponent(bhid || b)}&period=${period}`);
+    const json = await proxyGet(`action=branchTop&b=${encodeURIComponent(b)}&bhid=${encodeURIComponent(bhid || b)}&period=${period}`);
     if (json.status !== 200 || (json.data && json.data.error)) throw new Error(json.error || (json.data && json.data.error) || 'backend error');
     return json.data;
   },

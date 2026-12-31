@@ -81,7 +81,7 @@ function imCheck(list, quotes, day, S) {
     }
     // 量增
     const d = day && day.get(id);
-    const punished = imNotice && imNotice.punish && imNotice.punish[id];
+    const punished = imNotice && imNotice.punish && imNotice.punish[id] && punWhen(imNotice.punish[id][1]).s === 'on';
     if (m >= 15 && d && d.money20 >= IM_RULE.minMoney20 && q.turnover > 0 && !punished) {
       const ratio = q.turnover / (d.money20 * 1e6 * imFrac(m));
       if (ratio >= IM_RULE.volRatio) hit('vol', { ratio: Math.max(ratio, (H.vol && H.vol.ratio) || 0) });

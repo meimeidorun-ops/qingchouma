@@ -2,10 +2,19 @@
 // 個股頁標題下方的提醒、清單上的小標籤、排行「公告」。
 const twDateStr = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 
+// 處置期間「01/04~01/08」跟今天比：還沒開始 before、處置中 on、已經結束 end（2026-12-31 修：公告隔天才開始的，原本前一晚就寫「處置中」）
+function punWhen(p, day = twDateStr()) {
+  const m = /^(\d\d)\/(\d\d)~(\d\d)\/(\d\d)/.exec(p || '');
+  if (!m) return { s: 'on', from: '', to: '' };
+  const y = +day.slice(0, 4), dm = +day.slice(5, 7), Y = k => +k < dm - 6 ? y + 1 : +k > dm + 6 ? y - 1 : y;
+  const a = `${Y(m[1])}-${m[1]}-${m[2]}`, b = `${Y(m[3])}-${m[3]}-${m[4]}`;
+  return { s: a > day ? 'before' : b < day ? 'end' : 'on', from: `${+m[1]}/${+m[2]}`, to: `${+m[3]}/${+m[4]}` };
+}
 function noticeFlags(n, id) {
   const out = [];
-  const p = n.punish[id];
-  if (p) out.push({ cls: 'bad', short: '處置', text: `處置中 ${p[1]}（${p[2]}）`, tip: '處置期間撮合變慢（約 5～20 分鐘一次），大量買賣要先付款／交券，流動性差。' });
+  let p = n.punish[id]; const w = p && punWhen(p[1]);
+  if (w && w.s === 'end') p = null;
+  if (p) out.push({ cls: 'bad', short: '處置', text: w.s === 'before' ? `${w.from} 起處置，到 ${w.to}（${p[2]}）` : `處置中 ${p[1]}（${p[2]}）`, tip: '處置期間撮合變慢（約 5～20 分鐘一次），大量買賣要先付款／交券，流動性差。' });
   const t = n.notice[id];
   if (t && !p) out.push({ cls: 'warn', short: '注意', text: `注意股 ${t[2].slice(5)}${t[1] > 1 ? `（累計 ${t[1]} 次）` : ''}`, tip: t[3] });
   const today = twDateStr();

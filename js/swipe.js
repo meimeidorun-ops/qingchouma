@@ -136,9 +136,11 @@ function wlSwipeClose(now) {
   $('#wl-foot').addEventListener('click', e => { if (e.target.closest('[data-add]')) openSearch(); });
 
   // 第一次用新版時提示一次
-  setTimeout(() => {
+  const hint = () => {
+    if ($('#toast') && $('#toast').classList.contains('show')) { setTimeout(hint, 8000); return; }   // 別蓋掉正在顯示的「復原」（2026-12-31 修：剛移除的股票會救不回來）
     if (lsGet('sw_hint') || !homeActive() || !box.querySelector('.wl-item') || $('#modal').classList.contains('active')) return;
     lsSet('sw_hint', '1');
     toastOk('新手勢：左滑移除・右滑換清單・下拉新增');
-  }, 6000);
+  };
+  setTimeout(hint, 6000);
 }

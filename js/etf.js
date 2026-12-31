@@ -19,7 +19,7 @@ async function etfData(force = false) {
   }
   const m = new Map();
   if (live) {
-    for (const r of rows) m.set(r[0], { id: r[0], units: r[1], dUnits: r[2], price: r[3], nav: r[4], prem: r[5], prevNav: r[6], date: r[7], time: r[8], live: true });
+    for (const r of rows) m.set(r[0], { id: r[0], units: r[1], dUnits: r[2], price: r[3] || null, nav: r[4] || null, prem: r[3] && r[4] ? r[5] : null, prevNav: r[6] || null, date: r[7], time: r[8], live: true });
   } else {
     const d = await Mk.load('etf');
     for (const r of d.rows) m.set(r[0], { id: r[0], name: r[1], units: r[2], dUnits: r[3], price: r[4], nav: r[5], prem: r[6], prevNav: r[7], date: (d.date || '').replace(/-/g, ''), time: '', live: false });
@@ -49,9 +49,12 @@ async function loadEtf() {
     const e = m.get(stock.stock_id);
     if (!e) { box.innerHTML = '<div class="error-msg">證交所沒有這檔的淨值資料（可能是剛上市或已下市）</div>'; return; }
     const size = e.units != null && e.nav != null ? e.units * e.nav : null;
-    const flow = e.dUnits != null && e.nav != null ? e.dUnits * (e.prevNav || e.nav) : null;
     const when = e.date ? `${e.date.slice(4, 6)}/${e.date.slice(6, 8)}${e.time ? ' ' + e.time.slice(0, 5) : ''}` : '';
     const h = H && H.s[stock.stock_id];
+    // 申購贖回：跟下面表格最新一天同一個算法（這天張數－前一天）。證交所給的「增減」是前一天的，2026-12-31 前兩邊對不起來
+    let dU = e.dUnits, dDay = e.date, dNav = e.prevNav || e.nav;
+    if (h) { const k = H.days.length - 1; if (k > 0 && h[0][k] != null && h[0][k - 1] != null) { dU = h[0][k] - h[0][k - 1]; dDay = H.days[k].replace(/-/g, ''); dNav = h[1][k] || e.nav; } }
+    const flow = dU != null && dNav != null ? dU * dNav : null;
     let histHtml = '';
     if (h) {
       const days = H.days, n = days.length;
@@ -74,13 +77,13 @@ async function loadEtf() {
     box.innerHTML = `
       <div class="etf-card">
         ${ansHtml('折溢價', `${e.live ? '即時' : '收盤'} ${when}`, `<span class="${premCls(e.prem)}">${premTxt(e.prem)}</span>`, `市價 <b>${e.price != null ? numFmt(e.price, 2) : '—'}</b>　淨值 <b>${e.nav != null ? numFmt(e.nav, 2) : '—'}</b>（投信估算）`,
-          flow == null || !e.dUnits ? '這天沒有人申購或贖回' : `${e.dUnits > 0 ? '資金流入' : '資金流出'}約 <b class="${signClass(flow)}">${yi(Math.abs(flow))} 億元</b>（${e.dUnits > 0 ? '增加' : '減少'} ${numFmt(Math.abs(e.dUnits) / 1000)} 張）`)}
+          flow == null || !dU ? '沒有人申購或贖回' : `${dU > 0 ? '資金流入' : '資金流出'}約 <b class="${signClass(flow)}">${yi(Math.abs(flow))} 億元</b>（${dU > 0 ? '增加' : '減少'} ${numFmt(Math.abs(dU) / 1000)} 張）`)}
         <div class="etf-grid">
           <div><span class="dim">規模</span><b>${yi(size)} 億</b></div>
           <div><span class="dim">發行張數</span><b>${e.units != null ? numFmt(e.units / 1000) : '—'}</b></div>
           <div><span class="dim">前一天淨值</span><b>${e.prevNav != null ? numFmt(e.prevNav, 2) : '—'}</b></div>
         </div>
-        ${howTo(`溢價＝市價比裡面股票的實際價值（淨值）貴，折價＝比較便宜。<b>溢價超過 1% 要特別小心</b>，之後溢價縮小就會吃虧。張數增加＝有人拿錢向投信申購，減少＝贖回；${e.date ? `這是 ${+e.date.slice(4, 6)}/${+e.date.slice(6, 8)} 的變化。` : ''}`)}
+        ${howTo(`溢價＝市價比裡面股票的實際價值（淨值）貴，折價＝比較便宜。<b>溢價超過 1% 要特別小心</b>，之後溢價縮小就會吃虧。張數增加＝有人拿錢向投信申購，減少＝贖回；${dDay ? `這是 ${+dDay.slice(4, 6)}/${+dDay.slice(6, 8)} 的變化。` : ''}`)}
       </div>
       <details id="eh-box"><summary><span class="dim">成分股換股 載入中…</span></summary></details>
       ${histHtml}

@@ -9,37 +9,40 @@ const Ix = { mkt: localStorage.getItem('ix_mkt') || 'tse', view: localStorage.ge
 const IX_PERIOD = { w: { name: '週', show: 52, ma: [{ n: 10, color: '#f2c744', label: 'MA10週' }, { n: 26, color: '#7aa2f7', label: 'MA26週' }] },
                     m: { name: '月', show: 36, ma: [{ n: 6, color: '#f2c744', label: 'MA6月' }, { n: 12, color: '#7aa2f7', label: 'MA12月' }] } };
 const ixIsPeriod = () => Ix.view === 'w' || Ix.view === 'm';
+// 跟個股 K 線同一套：副圖左上角標籤、畫面內最高最低價
+const IX_LOOK = { paneLabels: true, hiLo: true, axDec: 0 };
 const IX_SYM = { tse: 'TWS:TSE01:INDEX', otc: 'TWS:OTC01:INDEX' };
 const IX_NAME = { tse: '加權指數', otc: '櫃買指數' };
 
 function ixPaintBars() {
   $$('#ix-mkt .range-btn').forEach(b => b.classList.toggle('active', b.dataset.m === Ix.mkt));
   $$('#ix-view [data-v]').forEach(b => b.classList.toggle('active', b.dataset.v === Ix.view));
-  $$('#ix-view [data-r]').forEach(b => { b.classList.toggle('active', Number(b.dataset.r) === Ix.range); b.style.display = Ix.view === 'd' ? '' : 'none'; });
+  $$('#ix-view [data-r]').forEach(b => b.classList.toggle('active', Number(b.dataset.r) === Ix.range));
+  $('#ix-rg').style.display = Ix.view === 'd' ? '' : 'none';
   const kl = Ix.view !== 'rt', per = IX_PERIOD[Ix.view];
   $('#ix-layers').style.display = kl ? '' : 'none';
-  $('#ix-legend').style.display = kl ? '' : 'none';
   $('#ix-kl-info').style.display = kl ? '' : 'none';
   // 週K／月K 不疊法人（法人是每日資料，對不上週／月的 K 棒）
   $('#ix-layers [data-layer="inst"]').style.display = per ? 'none' : '';
   $('#ix-layers [data-layer="inst"]').classList.toggle('active', Ix.showInst);
   const ind = per ? Ix.indW : Ix.ind;
   $$('#ix-layers [data-ind]').forEach(b => b.classList.toggle('active', b.dataset.ind === ind));
-  const ma = per ? per.ma : [{ label: 'MA5', color: '#f2c744' }, { label: 'MA20', color: '#7aa2f7' }];
-  $('#ix-legend').innerHTML = ma.map(m => `<span><span class="dot" style="background:${m.color}"></span>${m.label}</span>`).join('') +
-    `<span class="dim">${per ? `量＝成交值（億）；一根＝一${per.name}，最右邊一根若還沒過完會跟著變` : '量＝成交值（億）；法人＝三大法人合計（億）'}</span>`;
   $$('#ix-inst-who .range-btn').forEach(b => b.classList.toggle('active', b.dataset.w === Ix.who));
 }
 
 async function ixHeader() {
+  const mkt = Ix.mkt, box = $('#ix-head');   // 等報價回來時可能已經切到另一個指數（2026-12-31 修：櫃買底下出現加權的數字）
+  if (box._mkt !== mkt) { box._mkt = mkt; box._ok = null; box.innerHTML = ansWait('指數'); }
   try {
-    const d = (await cnyesGet('/v1/quote/quotes/' + IX_SYM[Ix.mkt]))[0];
-    const cls = signClass(d['11']);
-    const t = twTime(d['200007']);
-    $('#ix-head').innerHTML = `<div class="ix-name">${IX_NAME[Ix.mkt]}</div>
-      <div><b class="ix-px ${cls}">${numFmt(d['6'], 2)}</b> <span class="${cls}">${d['11'] >= 0 ? '+' : ''}${numFmt(d['11'], 2)}（${pctFmt(d['56'])}）</span></div>
-      <div class="dim" style="font-size:12px">開 ${numFmt(d['19'], 2)}｜高 ${numFmt(d['12'], 2)}｜低 ${numFmt(d['13'], 2)}｜成交值 ${numFmt((d['200067'] || 0) / 1e8)} 億｜${t.date.slice(5).replace('-', '/')} ${t.hms.slice(0, 5)}</div>`;
-  } catch (e) { $('#ix-head').innerHTML = `<div class="error-msg">指數報價抓不到：${e.message}</div>`; }
+    const d = (await cnyesGet('/v1/quote/quotes/' + IX_SYM[mkt]))[0];
+    if (Ix.mkt !== mkt) return;
+    const cls = signClass(d['11']), t = twTime(d['200007']), md = mdTxt(t.date);
+    box._ok = mkt;
+    box.innerHTML = `<div class="ans"><div class="ix-l"><b class="${cls}">${numFmt(d['6'], 2)}</b><span class="${cls}">${d['11'] > 0 ? '▲' : d['11'] < 0 ? '▼' : ''} ${numFmt(Math.abs(d['11']), 2)}　${pctFmt(d['56'])}</span></div>
+      <div class="ans-s">成交 ${numFmt((d['200067'] || 0) / 1e8)} 億<span>${twMarketOpen() ? t.hms.slice(0, 5) : `${md} 收盤`}</span></div></div>`;
+  } catch (e) {
+    if (Ix.mkt === mkt && box._ok !== mkt) box.innerHTML = `<div class="error-msg can-retry">指數報價抓不到：${errText(e)}</div>`;   // 有舊數字就留著，下一輪再試
+  }
 }
 
 // 指數日K：鉅亨 resolution=D（由新到舊）→ renderKLine 用的列；量＝成交值，換成「億」（renderKLine 會再 /1000）
@@ -93,6 +96,7 @@ async function ixDrawMain() {
   const box = $('#ix-chart');
   const mkt = Ix.mkt, view = Ix.view;
   const tk = tabTicket('ix-main');
+  if (box._ixMkt !== mkt + view) { box.innerHTML = ''; }
   if (!box.querySelector('canvas')) box.innerHTML = '<div class="loading">載入中…</div>';
   try {
     if (view === 'rt') {
@@ -108,7 +112,8 @@ async function ixDrawMain() {
       box.style.height = '340px';
       Ix.rt = renderRealtime(box, prev); Ix.rt.unit = '億';
       setRealtimeData(Ix.rt, { gmtoffset: 28800, prevClose: prev, bars });
-      $('#ix-note').textContent = `資料時間 ${twTime(bars[bars.length - 1].t).hms.slice(0, 5)}（盤中每 20 秒自動更新）`;
+      box._ixMkt = mkt + view;
+      $('#ix-note').textContent = '';
       return;
     }
     const per = IX_PERIOD[view];
@@ -121,13 +126,12 @@ async function ixDrawMain() {
       const key = `${mkt}_${view}`;
       let range = null;
       if (Ix.charts.k && Ix.charts.k._ixKey === key) { try { range = Ix.charts.k.timeScale().getVisibleLogicalRange(); } catch (e) {} }
-      Ix.charts.k = renderKLine(box, rows, { showInst: false, indicator: Ix.indW || null, infoEl: $('#ix-kl-info'), volUnit: '億', maList: per.ma, visibleBars: per.show,
+      Ix.charts.k = renderKLine(box, rows, { ...IX_LOOK, showInst: false, indicator: Ix.indW || null, infoEl: $('#ix-kl-info'), volUnit: '億', maList: per.ma, visibleBars: per.show,
         liveLast: twMarketOpen() });
-      Ix.charts.k._ixKey = key;
+      Ix.charts.k._ixKey = key; box._ixMkt = mkt + view;
       if (range) { try { Ix.charts.k.timeScale().setVisibleLogicalRange(range); } catch (e) {} }
       const last = rows[rows.length - 1];
-      $('#ix-note').textContent = `最右邊一根＝${last.date.slice(5).replace('-', '/')}～${last.end.slice(5).replace('-', '/')}` +
-        (view === 'w' && !ixWeekClosed(last) ? '（本週還沒收完，數字會變）' : view === 'm' ? '（本月若還沒過完，數字會變）' : '');
+      $('#ix-note').textContent = view === 'w' ? (ixWeekClosed(last) ? '' : '這週還沒收完') : last.date.slice(0, 7) === twDateStr().slice(0, 7) ? '這個月還沒過完' : '';
       return;
     }
     const [rows, m] = await Promise.all([ixDaily(Ix.range), Mk.load('market').catch(() => null)]);
@@ -137,12 +141,12 @@ async function ixDrawMain() {
     box.style.height = `${260 + extra * 90}px`;
     let range = null;
     if (Ix.charts.k && Ix.charts.k._ixKey === `${mkt}_${Ix.range}`) { try { range = Ix.charts.k.timeScale().getVisibleLogicalRange(); } catch (e) {} }
-    Ix.charts.k = renderKLine(box, rows, { instRows: Ix.showInst ? ixInstRows(m, 'all', 1000) : [], showInst: Ix.showInst, indicator: Ix.ind || null, infoEl: $('#ix-kl-info'), volUnit: '億', liveLast: twMarketOpen() });
-    Ix.charts.k._ixKey = `${mkt}_${Ix.range}`;
+    Ix.charts.k = renderKLine(box, rows, { instRows: Ix.showInst ? ixInstRows(m, 'all', 1000) : [], showInst: Ix.showInst, ...IX_LOOK, indicator: Ix.ind || null, infoEl: $('#ix-kl-info'), volUnit: '億', liveLast: twMarketOpen() });
+    Ix.charts.k._ixKey = `${mkt}_${Ix.range}`; box._ixMkt = mkt + view;
     if (range) { try { Ix.charts.k.timeScale().setVisibleLogicalRange(range); } catch (e) {} }
-    $('#ix-note').textContent = Ix.showInst && !m ? '三大法人資料暫時抓不到' : '';
+    $('#ix-note').textContent = Ix.showInst && !m ? '法人資料暫時抓不到' : '';
   } catch (e) {
-    if (tabLive('ix-main', tk)) box.innerHTML = `<div class="error-msg can-retry">載入失敗：${errText(e)}</div>`;
+    if (tabLive('ix-main', tk) && !(box.querySelector('canvas') && box._ixMkt === mkt + view)) box.innerHTML = `<div class="error-msg can-retry">載入失敗：${errText(e)}</div>`;
   }
 }
 
@@ -150,15 +154,20 @@ async function ixDrawChips() {
   const tk = tabTicket('ix-chips');
   const instBox = $('#ix-inst-chart'), mgBox = $('#ix-margin-chart');
   try {
-    const [m, px] = await Promise.all([Mk.load('market'), ixDaily(130).catch(() => [])]);
+    const pxP = ixDaily(130).catch(() => []), m = await Mk.load('market');
     if (!tabLive('ix-chips', tk)) return;
     const s = m[Ix.mkt];
+    ixWho3(m, s);   // 數字先換，指數線慢慢等（2026-12-31 修：切到加權，下面幾秒內還是櫃買的數字）
+    ixMgAns(m, s);
+    const px = await pxP;
+    if (!tabLive('ix-chips', tk)) return;
     // 法人
     Ix.charts.inst = renderInstitutional(instBox, ixInstRows(m, Ix.who, 1), 1, { name: { all: '合計', f: '外資', t: '投信', d: '自營' }[Ix.who] || '', unit: '億', dec: 1 });
     const sum = i => [s.f[i], s.t[i], s.d[i]].every(v => v == null) ? null : (s.f[i] || 0) + (s.t[i] || 0) + (s.d[i] || 0);
     const td = v => `<td class="${v == null ? 'flat' : signClass(v)}">${v == null ? '—' : (v > 0 ? '+' : '') + numFmt(v, 2)}</td>`;
     const idx = m.days.map((d, i) => i).reverse().filter(i => s.f[i] != null || s.mg[i] != null);
     $('#ix-inst-table tbody').innerHTML = idx.filter(i => s.f[i] != null).slice(0, 30).map(i => `<tr><td>${m.days[i].slice(5)}</td>${td(s.f[i])}${td(s.t[i])}${td(s.d[i])}${td(sum(i))}</tr>`).join('');
+    foldTable($('#ix-inst-table'), '天');
     // 融資融券
     const pxMap = new Map(px.map(r => [r.date, r.close]));
     const mgDays = m.days.map((d, i) => i).filter(i => s.mg[i] != null);
@@ -173,12 +182,49 @@ async function ixDrawChips() {
       const ratio = s.mgl[i] ? (s.sh[i] / s.mgl[i] * 100).toFixed(2) + '%' : '—';
       return `<tr><td>${m.days[i].slice(5)}</td><td>${numFmt(s.mg[i], 2)}</td>${td(dm == null ? null : Math.round(dm * 100) / 100)}<td>${numFmt(s.sh[i])}</td>${dsh == null ? '<td class="flat">—</td>' : `<td class="${signClass(dsh)}">${dsh > 0 ? '+' : ''}${numFmt(dsh)}</td>`}<td>${ratio}</td></tr>`;
     }).join('');
+    foldTable($('#ix-margin-table'), '天');
   } catch (e) {
     if (!tabLive('ix-chips', tk)) return;
-    const msg = `<div class="error-msg can-retry">載入失敗：${errText(e)}（大盤籌碼每個交易日傍晚更新）</div>`;
-    instBox.innerHTML = msg; mgBox.innerHTML = msg;
+    const msg = `<div class="error-msg can-retry">載入失敗：${errText(e)}</div>`;
+    if (!$('#ix-who3').innerHTML) $('#ix-who3').innerHTML = msg; mgBox.innerHTML = msg;
   }
 }
+
+// 三大法人：最新一天三條中線長條＋合計；近 5 天合計放右邊
+function ixWho3(m, s) {
+  let i = m.days.length - 1; while (i >= 0 && s.f[i] == null) i--;
+  const box = $('#ix-who3');
+  if (i < 0) { box.innerHTML = '<div class="empty-hint">沒有資料</div>'; $('#ix-who-d').textContent = ''; return; }
+  const R = [['外資', s.f], ['投信', s.t], ['自營商', s.d]], v = R.map(r => r[1][i]), mx = Math.max(...v.map(x => Math.abs(x || 0)), 1), sum = v.reduce((a, x) => a + (x || 0), 0);
+  const s5 = a => a.slice(Math.max(0, i - 4), i + 1).reduce((x, y) => x + (y || 0), 0), n = Math.min(5, i + 1), sg = x => x == null ? '—' : `${x > 0 ? '+' : ''}${numFmt(x, Math.abs(x) >= 100 ? 0 : 1)}`;
+  $('#ix-who-d').textContent = mdTxt(m.days[i]);
+  box.innerHTML = `<div class="vz-big"><b class="${signClass(sum)}">${sg(sum)}</b> 億<small>合計</small></div>
+    <div class="w3"><p class="h"><span></span><span></span><span>當天</span><span>近 ${n} 天</span></p>${R.map((r, k) => `<p><span>${r[0]}</span>${vzDiv(v[k], mx)}<b class="${signClass(v[k])}">${sg(v[k])}</b><em class="${signClass(s5(r[1]))}">${sg(s5(r[1]))}</em></p>`).join('')}</div>`;
+}
+// 融資餘額：剩多少、比前一天、比 5 天前
+function ixMgAns(m, s) {
+  const d = m.days.map((x, i) => i).filter(i => s.mg[i] != null), i = d[d.length - 1], box = $('#ix-mg-ans');
+  if (i == null) { box.innerHTML = ''; $('#ix-mg-d').textContent = ''; return; }
+  const a = d[d.length - 2], b = d[d.length - 6], df = j => j == null ? '—' : `${s.mg[i] - s.mg[j] > 0 ? '+' : ''}${numFmt(s.mg[i] - s.mg[j], 1)} 億`;
+  $('#ix-mg-d').textContent = mdTxt(m.days[i]);
+  box.innerHTML = `<div class="vz-big"><b>${numFmt(s.mg[i], 0)}</b> 億<small>融資餘額</small></div><div class="vz-3"><span>比前一天<b>${df(a)}</b></span><span>比 5 天前<b>${df(b)}</b></span><span>融券<b>${s.sh[i] == null ? '—' : numFmt(s.sh[i] / 1e4, 1) + ' 萬張'}</b></span></div>`;
+}
+// 兩個儀表：冷熱（盤勢溫度）、貴不貴（大盤本益比百分位）；點了在下面展開細節
+async function ixNow() {
+  const box = $('#ix-now'), otc = Ix.mkt === 'otc';
+  const [t, v] = await Promise.all([Mk.load('temp').catch(() => null), Mk.load('valmkt').catch(() => null)]), m = t && t.mkt, p = v && v.pct && v.pct.pe;
+  if (!m && p == null) { box.innerHTML = ''; return; }
+  const lv = p == null ? '沒有資料' : p >= 80 ? '很貴' : p >= 60 ? '偏貴' : p >= 40 ? '中間' : p >= 20 ? '偏便宜' : '很便宜';
+  const html = `<button type="button" data-f="temp" aria-expanded="false">${vzGauge(m && m.temp, { label: '盤勢冷熱' })}<b>${m && m.temp != null ? m.label.replace(/（.*/, '') : '沒有資料'}</b><small>冷熱${otc ? '（上市）' : ''}</small></button>
+    <button type="button" data-f="val" aria-expanded="false">${vzGauge(p, { label: '本益比在歷史上的位置' })}<b>${lv}</b><small>${otc ? '上市' : ''}本益比 ${v ? v.now.pe : '—'} 倍</small></button>`;
+  if (box._h !== html.replace(/vg[a-z0-9]{6}/g, '')) { box._h = html.replace(/vg[a-z0-9]{6}/g, ''); box.innerHTML = html; ixFoldShow(null); }
+}
+function ixFoldShow(k) {
+  ['temp', 'val'].forEach(x => { const on = x === k; $('#ix-' + x).hidden = !on; const b = $(`#ix-now [data-f="${x}"]`); if (b) b.setAttribute('aria-expanded', on); });
+  if (k && typeof paintIndexTemp === 'function') (k === 'temp' ? paintIndexTemp : paintIndexVal)();
+}
+$('#ix-now').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) ixFoldShow(b.getAttribute('aria-expanded') === 'true' ? null : b.dataset.f); });
+$('#ix-inst-i').addEventListener('click', () => { showModal('<div class="modal-title">三大法人</div><div class="vz-info">外資、投信、自營商當天「買進 − 賣出」的金額，單位是億元。紅色＝買比較多，綠色＝賣比較多。<br><br>證交所晚上會再修正一次數字，所以傍晚看到的可能跟晚上不一樣。<br><br>資料：證交所（上市）、櫃買中心（上櫃）；指數走勢來自鉅亨。</div><button class="modal-btn" id="ii-ok" style="text-align:center">知道了</button>'); $('#ii-ok').onclick = closeModal; });
 
 function openIndex(mkt, opt) {
   if (mkt) { Ix.mkt = mkt; localStorage.setItem('ix_mkt', mkt); }
@@ -190,10 +236,9 @@ function openIndex(mkt, opt) {
   ixHeader();
   ixDrawMain();
   ixDrawChips();
-  if (typeof paintIndexTemp === 'function') paintIndexTemp();
-  if (typeof paintIndexVal === 'function') paintIndexVal();
+  ixNow();
   // 提醒帶進來 → 直接捲到 K 線（上方溫度區晚一點才畫好會把 K 線往下推，所以 1 秒後再捲一次）
-  if (opt && opt.view) [50, 1000].forEach(ms => setTimeout(() => { const el = $('#ix-mkt'); if (el && Ix.tmp) el.scrollIntoView({ block: 'start' }); }, ms));
+  if (opt && opt.view) [50, 1000].forEach(ms => setTimeout(() => { const el = $('#ix-view'); if (el && Ix.tmp) el.scrollIntoView({ block: 'start' }); }, ms));
   clearInterval(Ix.timer);
   // 盤中：指數報價與即時走勢 20 秒、日K 60 秒更新一次
   let n = 0;
@@ -201,7 +246,7 @@ function openIndex(mkt, opt) {
     if (document.hidden || !$('#screen-index').classList.contains('active')) return;
     if (!twMarketOpen()) return;
     ixHeader();
-    if (Ix.view === 'rt' || ++n % 3 === 0) ixDrawMain();
+    if ((Ix.view === 'rt' || ++n % 3 === 0) && !($('#ix-chart')._qcHold && $('#ix-chart')._qcHold())) ixDrawMain();   // 手指按著看十字線時不換圖
   }, 20000);
 }
 
@@ -223,8 +268,8 @@ $('#ix-view').addEventListener('click', e => {
 $('#ix-layers').addEventListener('click', e => {
   const ds = e.target.dataset;
   if (ds.layer === 'inst') { Ix.showInst = !Ix.showInst; localStorage.setItem('ix_inst', Ix.showInst ? '1' : '0'); }
-  else if (ds.ind !== undefined && ixIsPeriod()) { Ix.indW = ds.ind; if (!Ix.tmp) localStorage.setItem('ix_ind_w', ds.ind); }
-  else if (ds.ind !== undefined) { Ix.ind = ds.ind; localStorage.setItem('ix_ind', ds.ind); }
+  else if (ds.ind !== undefined && ixIsPeriod()) { Ix.indW = Ix.indW === ds.ind ? '' : ds.ind; if (!Ix.tmp) localStorage.setItem('ix_ind_w', Ix.indW); }
+  else if (ds.ind !== undefined) { Ix.ind = Ix.ind === ds.ind ? '' : ds.ind; localStorage.setItem('ix_ind', Ix.ind); }
   else return;
   ixPaintBars();
   ixDrawMain();
@@ -261,5 +306,5 @@ setInterval(() => { if (!document.hidden && twMarketOpen()) paintWeekHint(); }, 
 
 // 切回 App 時在大盤頁 → 重抓
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && $('#screen-index').classList.contains('active')) { ixHeader(); ixDrawMain(); }
+  if (!document.hidden && $('#screen-index').classList.contains('active')) { ixHeader(); if (!($('#ix-chart')._qcHold && $('#ix-chart')._qcHold())) ixDrawMain(); }
 });

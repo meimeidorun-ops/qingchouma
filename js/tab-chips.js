@@ -223,8 +223,8 @@ async function paintMarginAns(stock, tk, rows) {
   try {
     const d = await Mk.load('dt'), v = d.s[stock.stock_id];
     if (!v || !tabLive('margin', tk, stock)) return;
-    const last = a => { for (let k = a.length - 1; k >= 0; k--) if (a[k] != null) return a[k]; return null; }, a = last(v[0]), b = last(v[1]);
-    draw(`${a == null ? '' : `・當沖 <b>${a.toFixed(1)}%</b>`}${b == null ? '' : `・借券 <b>${numFmt(b)}</b> 張`}`);
+    const last = a => { for (let k = a.length - 1; k >= 0; k--) if (a[k] != null) return a[k]; return null; }, a = last(v[0]), b = last(v[1]), dl = a => { for (let k = a.length - 1; k >= 0; k--) if (a[k] != null) return d.days[k]; return ''; }, w = z => z && z !== r.date ? `<span class="dim">（${mdTxt(z)}）</span>` : '';
+    draw(`${a == null ? '' : `・當沖 <b>${a.toFixed(1)}%</b>${w(dl(v[0]))}`}${b == null ? '' : `・借券 <b>${numFmt(b)}</b> 張${w(dl(v[1]))}`}`);
   } catch (e) { /* 下面「當沖和借券」那段會寫沒抓到 */ }
 }
 async function loadMargin() {

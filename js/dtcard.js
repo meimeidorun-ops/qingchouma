@@ -35,7 +35,7 @@
       if (chips.length) return chips.join('');
     }
     const temp = has('dt-temp') ? el('dt-temp').querySelector('b') : null;
-    return (isFinite(n) ? `<span class="ds4">評分<b>${n}</b></span>` : '') + (temp ? `<span class="ds4">漲跌溫度${temp.outerHTML}</span>` : '') || '<span class="ds4">重點</span>';
+    return (isFinite(n) ? `<span class="ds4">評分<b>${n}</b></span>` : '') + (temp ? `<span class="ds4">漲跌溫度${temp.outerHTML}</span>` : '') || `<span class="ds4">${has('dt-flags') ? el('dt-flags').querySelector('.nf').textContent : '重點'}</span>`;
   }
 
   function apply() {
