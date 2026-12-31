@@ -372,7 +372,7 @@ const RK_HELP = {
   val: ['殖利率・本益比', '跟現在的股價比，配息多不多、賺得多不多、貴不貴。', '殖利率用最近一年的股利；橘色「含配股」＝把股票股利也算進去了，實際領到的現金比較少。本益比低不一定便宜，景氣循環股常常是賺最多的時候最低。成交值 3,000 萬以下不排。'],
   rev: ['營收', '上個月生意好不好。年增＝跟去年同一個月比，月增＝跟上個月比。', '每月 10 日前公布上個月的。基期太低時年增會很誇張，配合「近 3 月」一起看。「近 N 年新高」＝在我們有的 12 年資料裡，最近 N 年最高。月營收 1 億、成交值 3,000 萬以下不排。'],
   score: ['評分', '把營收、本益比、股價位置各排名次，平均起來的分數（0～100）。', '分數高＝這幾項的排名都在前面，不是預測會漲。穩健版多算一項「波動小」。點分數看細項和過去同分數的表現。'],
-  heat: ['熱力圖', '一格一檔股票，越大市值越大，紅漲綠跌。', '點產業名稱放大，點格子看個股。'],
+  heat: ['熱力圖', '一格一檔股票，越大市值越大，紅漲綠跌。', '「全部」＝上市櫃所有普通股。有字的格子點了看個股，沒字的小格和產業名稱點了放大那個產業。'],
   screen: ['選股', '挑幾個條件，列出同時符合的股票。', '在「＋條件」裡選。每個條件後面的數字＝加上去還剩幾檔。中長線那一組做過 9 年回測，其他條件沒有。'],
 };
 const rkHelpKey = () => (Rank.cat === 'down' ? 'up' : rkIsInst() ? 'inst' : Rank.cat === 'ann' ? Rank.annk : Rank.cat);
@@ -505,6 +505,7 @@ $('#rk-sub').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b || Rank.cat === 'screen') return;
   const { k, v, t } = b.dataset;
+  if (b.dataset.hrng) { heatSet('heat_rng', b.dataset.hrng); rkScroll().scrollTop = 0; $('#rk-list').dataset.key = ''; return openRank(); }
   if (b.dataset.hsize) { heatSet('heat_size', b.dataset.hsize); return openRank(); }
   if (t === 'etf5') Rank.etf = /5$/.test(Rank.etf) ? Rank.etf.slice(0, -1) : Rank.etf + '5';
   else if (t) Rank[t] = !Rank[t];
