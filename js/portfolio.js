@@ -14,10 +14,10 @@ const Portfolio = {
   view: 'detail',  // 2026-12-13：預設「持股明細」（仿庫存頁）；closed 已賣出（2026-12-31 v154 起「持有中」併進來：每列 ⋯ 看逐筆、賣出、加碼）
 
   async api(body) {
-    const res = await fetch(backendUrl(), {
-      method: 'POST',
-      body: JSON.stringify(Object.assign({ token: backendToken() }, body)),
-    });
+    let res;
+    try {
+      res = await fetchT(backendUrl(), { method: 'POST', body: JSON.stringify(Object.assign({ token: backendToken() }, body)) }, 60000);
+    } catch (e) { throw /abort/i.test(e.name + e.message) ? new Error('等了 1 分鐘沒有回應，不確定有沒有存到。先關掉重新打開這一頁看看，再決定要不要重存') : e; }
     const json = await res.json();
     if (json.status !== 200) throw new Error(json.error || '後端錯誤');
     return json;
@@ -115,7 +115,7 @@ function pfLotStatus(lot) {
   const eA = e ? (e.epsA !== undefined ? e.epsA : e.eps2026) : null, eB = e ? (e.epsB !== undefined ? e.epsB : e.eps2027) : null;
   const eps = yk <= 0 ? eA : yk === 1 ? eB : null;
   const pe = price != null && eps > 0 ? price / eps : null;
-  if (pe != null && pe >= (s.pe_sell || 30)) chips.push(['bad', `本益比 ${pe.toFixed(1)}`]);
+  if (pe != null && pe >= (s.pe_sell || 30)) chips.push(['warn', `本益比 ${pe.toFixed(1)}`]);
   return { price, pnlPct, pnl, days, pe, chips };
 }
 
@@ -261,10 +261,10 @@ function renderPfClosed(listBox, closed) {
   if (!closed.length) { listBox.innerHTML = '<div class="empty-hint">還沒有賣出紀錄</div>'; return; }
   const R = closed.map(l => (l.sell_price - l.buy_price) * l.shares), sum = R.reduce((a, b) => a + b, 0), mx = Math.max(...R.map(Math.abs), 1), win = R.filter(x => x > 0).length;
   listBox.innerHTML = `<div class="pfd-acct"><b>已入袋</b><span>${closed.length} 筆，${win} 筆賺錢</span><b class="${signClass(sum)}">${pfSigned(sum)}</b></div>` + closed.map((l, k) => `<div class="pfd-row pf-item" data-id="${l.id}">
-      <div><div class="pfd-name">${pfEsc(l.stock_name || l.stock_id)}</div><div class="pfd-code">${mdTxt(l.buy_date)} → ${String(l.sell_date || '').slice(2).replace(/-/g, '/')}</div></div>
+      <div><div class="pfd-name">${pfEsc(l.stock_name || l.stock_id)}</div><div class="pfd-code">${numFmt(l.shares)} 股・${String(l.sell_date || '').slice(2).replace(/-/g, '/')} 賣</div></div>
       <div><div class="pfd-big">${pxFmt(l.sell_price)}</div><div class="pfd-sm dim">買 ${pxFmt(l.buy_price)}</div></div>
       <div><div class="pfd-big ${signClass(R[k])}">${pfSigned(R[k])}</div><div class="pfd-sm ${signClass(R[k])}">${pctFmt((l.sell_price / l.buy_price - 1) * 100)}</div></div>
-      <button type="button" class="pfd-m" aria-label="看這筆">⋯</button>${vzDiv(R[k], mx)}</div>`).join('');
+      <button type="button" class="pfd-m" aria-label="看這筆">⋯</button>${vzDiv(R[k], mx)}</div>`).join('') + '<p class="pfd-note">還沒扣手續費和證交稅</p>';
   listBox.querySelectorAll('.pf-item').forEach(el => el.addEventListener('click', () => pfLotMenu(el.dataset.id)));
 }
 
@@ -311,6 +311,13 @@ function pfField(id, label, attrs = '', value = '') {
   return `<label class="pf-label" for="${id}">${label}</label><input class="pf-input" id="${id}" ${attrs} value="${pfEsc(value)}">`;
 }
 
+// 表單填到一半，不小心點到外面：不關（按「取消」或返回才關）
+$('#modal').addEventListener('click', e => {
+  if (e.target !== e.currentTarget || !$('#pf-f-save, #pf-s-save')) return;
+  const dirty = [...$$('#modal-card .pf-input')].some(x => x.type !== 'date' && x.value !== x.defaultValue);
+  if (dirty) { e.stopImmediatePropagation(); toastShow('還沒儲存，不要的話請按「取消」', 'warn'); }
+}, true);
+
 function pfAddForm(prefill = {}) {
   let last = 'long'; try { last = localStorage.getItem('pf_type_last') || 'long'; } catch (e) { /* ignore */ }
   let type = prefill.strategy || last;
@@ -338,7 +345,7 @@ function pfAddForm(prefill = {}) {
   $$('#pf-f-type .range-btn').forEach(b => b.addEventListener('click', () => { type = b.dataset.v; paintType(); msg.textContent = ''; }));
   paintType();
   const resolve = () => {
-    const q = code.value.trim(), hit = stockIndex.find(s => s.stock_id === q) || stockIndex.find(s => s.stock_name === q);
+    const q = txtQuery(code.value), hit = q && (stockIndex.find(s => stockKey(s)[0] === q) || stockIndex.find(s => stockKey(s)[1] === q));
     if (code.isConnected) $('#pf-f-name').textContent = hit ? `${hit.stock_name}（${hit.stock_id}）` : !q ? '' : stockIndex.length ? '找不到這檔股票' : '股票清單讀取中…';
     return hit;
   };
@@ -384,12 +391,13 @@ function pfLotMenu(id) {
     <button class="modal-btn danger" id="pf-m-del">刪除這筆紀錄（輸入錯誤時用）</button>
     <button class="modal-btn" id="pf-m-cancel" style="text-align:center">取消</button>`);
   $('#pf-m-cancel').addEventListener('click', closeModal);
+  const deeper = f => () => { const up = modalBack; f(); modalBack = () => { pfLotMenu(id); modalBack = up; }; };   // 第二層按返回＝回這一層
   $('#pf-m-chart').addEventListener('click', () => { closeModal(); openStock({ stock_id: l.stock_id, stock_name: l.stock_name }); });
-  if ($('#pf-m-add')) $('#pf-m-add').addEventListener('click', () => pfAddForm({ stock_id: l.stock_id, strategy: l.strategy, acct: pfAcct(l) }));
-  $('#pf-m-acct').addEventListener('click', () => {
+  if ($('#pf-m-add')) $('#pf-m-add').addEventListener('click', deeper(() => pfAddForm({ stock_id: l.stock_id, strategy: l.strategy, acct: pfAcct(l) })));
+  $('#pf-m-acct').addEventListener('click', deeper(() => {
     showModal(`<div class="modal-title">${pfEsc(l.stock_name)} ${l.stock_id} 放到哪個帳戶？</div>
       ${pfAcctField(pfAcct(l))}
-      <p class="hint" id="pf-a-msg">只改這一筆紀錄；清空＝未分帳戶。</p>
+      <p class="hint">只改這一筆；清空＝未分帳戶</p><p class="hint" id="pf-a-msg"></p>
       <button class="modal-btn" id="pf-a-save" style="text-align:center">儲存</button>
       <button class="modal-btn" id="pf-a-cancel" style="text-align:center">取消</button>`);
     $('#pf-a-cancel').addEventListener('click', closeModal);
@@ -401,9 +409,9 @@ function pfLotMenu(id) {
         pfSaved(btn);
       } catch (e) { btn.disabled = false; if (pfFormOpen(btn)) $('#pf-a-msg').textContent = `儲存失敗：${errText(e)}`; else toastWarn(new Error(`${l.stock_name} 的帳戶沒有改成功：${errText(e)}`)); }
     });
-  });
-  if ($('#pf-m-sell')) $('#pf-m-sell').addEventListener('click', () => pfSellForm(l));
-  $('#pf-m-del').addEventListener('click', () => {
+  }));
+  if ($('#pf-m-sell')) $('#pf-m-sell').addEventListener('click', deeper(() => pfSellForm(l)));
+  $('#pf-m-del').addEventListener('click', deeper(() => {
     showModal(`<div class="modal-title">確定刪除 ${pfEsc(l.stock_name)} 這筆紀錄？</div>
       <p class="hint">刪除後無法復原。已經賣出的股票請用「賣出」，紀錄才會保留下來做績效檢討。</p>
       <button class="modal-btn danger" id="pf-d-yes" style="text-align:center">刪除</button>
@@ -414,7 +422,7 @@ function pfLotMenu(id) {
       try { await Portfolio.api({ action: 'lotDelete', id: l.id }); pfSaved(btn); }
       catch (e) { btn.disabled = false; btn.textContent = '刪除'; toastWarn(new Error(`${l.stock_name} 沒有刪除：${errText(e)}`)); }
     });
-  });
+  }));
 }
 
 function alertInModal(msg) {

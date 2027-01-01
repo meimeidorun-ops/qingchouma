@@ -82,8 +82,10 @@ const Mk = {
     };
     const chunks = [];
     for (let i = 0; i < ids.length; i += 50) chunks.push(ids.slice(i, i + 50));
-    const bad = (await Promise.all(chunks.map(get))).filter(Boolean);
-    if (bad.length && bad.length < chunks.length) { await new Promise(r => setTimeout(r, 700)); await Promise.all(bad.map(get)); }
+    // 一次最多 5 批，不要 14 批一起送（鉅亨會擋掉一部分）
+    const run = async list => { const bad = []; let i = 0; await Promise.all(Array.from({ length: 5 }, async () => { while (i < list.length) { const r = await get(list[i++]); if (r) bad.push(r); } })); return bad; };
+    const bad = await run(chunks);
+    if (bad.length && bad.length < chunks.length) { await new Promise(r => setTimeout(r, 700)); await run(bad); }
     if (all.length < 50) throw new Error('即時報價抓不到');
     const date = all.reduce((m, q) => (q.date > m ? q.date : m), ''), out = new Map();
     for (const q of all) if (q.date === date) out.set(q.id, q);
@@ -329,6 +331,7 @@ async function mkAutoRefresh(resume) {
     if (name === 'inst' && mkActive('#pane-inst')) loadInstitutional();
     if (name === 'inst' && mkActive('#pane-kline') && klineInterval === '1d') loadKline(true);
     if (name === 'margin' && mkActive('#pane-margin')) loadMargin();
+    if (name !== 'scores' && mkActive('#pane-ov')) loadOverview();
   }
   // 分點：券商頁面傍晚才更新，停在這頁超過 20 分鐘就重抓一次
   if (mkActive('#screen-detail') && currentStock && mkActive('#pane-branch') && Date.now() - (mkTabAt.branch || 0) > 12e5) { mkTabAt.branch = Date.now(); loadBranch(true); }

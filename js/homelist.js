@@ -88,6 +88,13 @@ function wlPnlHtml() {
   return `<button type="button" class="wl-pnl" id="wl-pnl">${day ? `<span>${part}${day === twToday() ? '今天' : `${day.slice(4, 6)}/${day.slice(6)}`} <b class="${signClass(chg)}">${sg(chg)}</b></span>` : ''}<span>${day ? '' : part}累積 <b class="${signClass(mv - cost)}">${sg(mv - cost)}</b> <b class="${signClass(mv - cost)}">${wlxSg((mv / cost - 1) * 100)}%</b></span>${icon('open')}</button>`;
 }
 
+// 這個清單漲／平／跌各幾檔：一條比例條，點了看熱力圖（2027-01-01，v156）
+function wlUdHtml(list) {
+  let u = 0, e = 0, d = 0;
+  list.forEach(s => { const q = wlQ(s.stock_id); if (!q || q.change == null || wlOldQ(q.date)) return; if (q.change > 0) u++; else if (q.change < 0) d++; else e++; });
+  return u + e + d < 5 ? '' : `<button type="button" class="wl-ud" id="wl-ud" aria-label="漲 ${u} 檔、平盤 ${e} 檔、跌 ${d} 檔，點了看熱力圖"><b class="up">漲 ${u}</b><span><i class="u" style="flex:${u}"></i><i style="flex:${e}"></i><i class="d" style="flex:${d}"></i></span><b class="down">跌 ${d}</b></button>`;
+}
+
 async function wlTopPaint() {
   const box = $('#wl-top');
   if (!box) return;
@@ -96,7 +103,7 @@ async function wlTopPaint() {
   wlFootPaint();
   if (!box.children.length) box.innerHTML = '<div id="wl-top-p"></div><div class="wl-chips" id="wl-chips"></div>';
   const chips = $('#wl-chips');
-  wlSet($('#wl-top-p'), list.length ? wlPnlHtml() : '');
+  wlSet($('#wl-top-p'), list.length ? (many ? wlUdHtml(list) : '') + wlPnlHtml() : '');
   chips.hidden = !many;   // 先把位置留好，資料回來才不會把清單往下推
   if (!many) { wlFilter = null; wlApplyFilter(); }
   box.hidden = !many && !$('#wl-top-p').innerHTML;
@@ -137,15 +144,17 @@ $('#wl-scroll').addEventListener('click', e => {
     if (!f.dataset.f) $('#wl-scroll').scrollTop = 0;
     return;
   }
+  if (e.target.closest('#wl-ud')) { const b = $('#wl-view'); if (b) b.click(); return; }
   if (e.target.closest('#wl-pnl')) openPortfolio(true);
 });
 
 // ================= 排序 =================
 const WL_NEED = { up: ['day'], down: ['day'], money: ['day'], pe: ['val', 'day'], inst: ['inst', 'day'] };
+const wlNarrow = matchMedia('(max-width:350px)');
 const wlLoad = names => Promise.all((names || []).map(n => (n === 'day' ? Mk.dayMap() : Mk.load(n)).catch(() => null)));
 function wlPaintSortBtn() {
   const o = WL_SORTS.find(x => x[0] === wlSortMode) || WL_SORTS[0], b = $('#wl-sort'), c = $('#wl-head-chg');
-  const t = window.innerWidth <= 350 ? o[2] : o[1];
+  const t = wlNarrow.matches ? o[2] : o[1];
   if (b.firstElementChild.textContent !== t) b.firstElementChild.textContent = t;
   b.setAttribute('aria-label', `排序：${o[1]}。點了改排序和顯示`);
   const u = wlSortMode === 'up' || wlSortMode === 'down';
@@ -259,7 +268,7 @@ function openRowSheet(id) {
     const k = b.dataset.r;
     if (k === 'move') { openMoveSheet([s]); return; }
     closeModal();
-    if (k === 'pin') { wlPin([id], !pinned, g.id); if (!pinned) toastOk(`已把 ${s.stock_name} 釘在最上面`, () => wlPin([id], false, g.id)); }
+    if (k === 'pin') { wlPin([id], !pinned, g.id); if (!pinned) $('#wl-scroll').scrollTop = 0; if (!pinned) toastOk(`已把 ${s.stock_name} 釘在最上面`, () => wlPin([id], false, g.id)); }
     if (k === 'edit') wlEditOpen([id]);
     if (k === 'del') dropStocks([s], g.id);
   }));

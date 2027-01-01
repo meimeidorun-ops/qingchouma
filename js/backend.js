@@ -200,23 +200,23 @@ const Backend = {
     };
     // EPS：{epsYear, epsA, epsB}（第一年年份、第一年、第二年；null = 清空）。後端年度不符會拒絕。
     if (eps.epsYear !== undefined) Object.assign(body, { epsYear: eps.epsYear, epsA: eps.epsA, epsB: eps.epsB });
-    const res = await fetch(backendUrl(), { method: 'POST', body: JSON.stringify(body) });
+    const res = await fetchT(backendUrl(), { method: 'POST', body: JSON.stringify(body) }, 45000);
     return writeJson(res);
   },
 
   async bulkUpsert(items) {
-    const res = await fetch(backendUrl(), {
+    const res = await fetchT(backendUrl(), {
       method: 'POST',
       body: JSON.stringify({ action: 'bulkUpsert', token: backendToken(), items }),
-    });
+    }, 45000);
     return writeJson(res);
   },
 
   async remove(stockId) {
-    const res = await fetch(backendUrl(), {
+    const res = await fetchT(backendUrl(), {
       method: 'POST',
       body: JSON.stringify({ action: 'remove', token: backendToken(), stock_id: stockId }),
-    });
+    }, 45000);
     const j = await res.json();
     if (j.status === 401) throw new Error('擁有者密碼不正確（請到「更多 → 設定」重新填）');
     return j;  // 404（後端本來就沒有）視為已刪除
@@ -224,10 +224,10 @@ const Backend = {
 
   // 定錨改用下一組年度時切換：E 欄（第二年）搬到 D 欄、E 欄清空、年份 +1（後端會先備份工作表）
   async epsRollover(toYear) {
-    const res = await fetch(backendUrl(), {
+    const res = await fetchT(backendUrl(), {
       method: 'POST',
       body: JSON.stringify({ action: 'epsRollover', token: backendToken(), toYear }),
-    });
+    }, 120000);
     return writeJson(res);
   },
 
@@ -334,7 +334,7 @@ const Backend = {
 
   async setGroups(groups) {
     const data = encodeURIComponent(JSON.stringify({ groups }));
-    const res = await fetch(`${backendUrl()}?action=setGroups&token=${encodeURIComponent(backendToken())}&data=${data}`);
+    const res = await fetchT(`${backendUrl()}?action=setGroups&token=${encodeURIComponent(backendToken())}&data=${data}`, {}, 45000);   // 沒有上限的話，卡住一次之後的修改都送不出去
     return writeJson(res);
   },
 
@@ -449,7 +449,11 @@ const BK = {
   write(k, d) {
     const v = JSON.stringify({ t: Date.now(), d });
     try { localStorage.setItem('bk_' + k, v); } catch (e) {
-      try { Object.keys(localStorage).filter(x => x.startsWith('bk_')).forEach(x => localStorage.removeItem(x)); localStorage.setItem('bk_' + k, v); } catch (e2) {}
+      try {  // 滿了：先刪最舊的一半；還是不夠就全部刪
+        const all = Object.keys(localStorage).filter(x => x.startsWith('bk_')).map(x => [x, +(/^\{"t":(\d+)/.exec(localStorage.getItem(x)) || [0, 0])[1]]).sort((p, q) => p[1] - q[1]);
+        all.slice(0, Math.ceil(all.length / 2)).forEach(x => localStorage.removeItem(x[0]));
+        try { localStorage.setItem('bk_' + k, v); } catch (e1) { all.forEach(x => localStorage.removeItem(x[0])); localStorage.setItem('bk_' + k, v); }
+      } catch (e2) {}
     }
   },
   drop(prefix) { try { Object.keys(localStorage).filter(x => x.startsWith('bk_' + prefix)).forEach(x => localStorage.removeItem(x)); } catch (e) {} },

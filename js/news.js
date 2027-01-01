@@ -11,7 +11,7 @@ async function loadNews() {
     finally { clearTimeout(t); }
     if (!tabLive('news', tk, stock)) return;
     if (j.status !== 200) throw new Error(j.error || '抓不到');
-    const items = j.data || [];
+    const items = (j.data || []).filter(n => !/^營收速報.*一覽/.test(n.title || ''));  // 每月「全部公司一覽」不是這檔的新聞
     if (!items.length) { box.innerHTML = '<div class="empty-hint">鉅亨沒有這檔的相關新聞</div>'; return; }
     const ago = sec => {
       const m = Math.floor((Date.now() / 1000 - sec) / 60);
@@ -21,12 +21,13 @@ async function loadNews() {
       return `${s.slice(5, 10).replace('-', '/')} ${s.slice(11, 16)}`;
     };
     const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    box.innerHTML = items.map(n => `
-      <a class="news-item" href="https://news.cnyes.com/news/id/${encodeURIComponent(n.id)}" target="_blank" rel="noopener">
+    box.innerHTML = items.map((n, i) => `
+      <a class="news-item${i >= 8 ? ' more' : ''}" href="https://news.cnyes.com/news/id/${encodeURIComponent(n.id)}" target="_blank" rel="noopener">
         <div class="news-title">${esc(n.title)}</div>
-        ${n.summary ? `<div class="news-sum">${esc(n.summary)}</div>` : ''}
         <div class="news-time">${ago(n.t)}</div>
-      </a>`).join('') + '<p class="hint pad">來源：鉅亨網，點標題看原文。</p>';
+      </a>`).join('') + (items.length > 8 ? `<button type="button" class="tb-more nw">再看 ${items.length - 8} 則</button>` : '') + '<p class="hint pad">來源：鉅亨網，點標題看原文。</p>';
+    const mb = box.querySelector('.nw'); if (mb) mb.onclick = () => { box.classList.add('all'); mb.remove(); };
+    box.classList.remove('all');
   } catch (e) {
     if (tabLive('news', tk, stock)) box.innerHTML = `<div class="error-msg can-retry">新聞載入失敗：${errText(e)}</div>`;
   }

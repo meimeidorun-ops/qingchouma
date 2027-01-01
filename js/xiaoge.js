@@ -63,7 +63,7 @@ async function openXiaoge(keepScroll) {
   try { [x, day] = await Promise.all([Mk.load('xg'), Mk.load('day').catch(() => null)]); }
   catch (e) { box.innerHTML = `<div class="error-msg can-retry">篩選結果暫時讀不到：${errText(e)}</div>`; return; }
   Xg.data = x;
-  try { localStorage.setItem('xg_seen', x.date); } catch (e) {}
+  try { lsSet('xg_seen', x.date); } catch (e) {}
   const wl = new Set(getWatchlist().map(s => s.stock_id)), offc = x;
   const P = xgPreWindow(x) && Xg.pre && Xg.pre.base === x.date ? Xg.pre : null;
   Xg.mode = P ? 'pre' : 'official';
@@ -75,6 +75,7 @@ async function openXiaoge(keepScroll) {
     x = { ...offc, floor: P.floor, wait: P.wait, lz: P.lz, bbu: P.bbu, bbd: P.bbd, punish: P.punish };
   } else html = `<div class="xg-head"><span>${mdTxt(x.date)} 收盤後的名單</span>${warn ? `<em>${mkEsc(warn)}</em>` : '<span id="xg-live"></span>'}</div>`;
   html += xgMkt(offc, P);
+  if (!XG_TABS.some(k => k[0] === Xg.tab)) Xg.tab = XG_TABS[0][0];
   html += `<div class="xg-tabs">${XG_TABS.map(([k, n]) => {
     const c = k === 'floor' ? (x.floor || []).length : k === 'bb' ? (x.bbu || []).length + (x.bbd || []).length : (x[k] || []).length;
     return `<button data-k="${k}" class="${Xg.tab === k ? 'on' : ''}">${n}<small>${c}</small></button>`;
@@ -91,7 +92,7 @@ async function openXiaoge(keepScroll) {
   else html += sec('往上打開', '左下軌・中月線・右上軌') + list(x.bbu, 'bb', '今天沒有') + sec('往下打開') + list(x.bbd, 'bb', '今天沒有');
   box.innerHTML = html;
   box.querySelectorAll('.xg-tabs button').forEach(b => b.addEventListener('click', () => {
-    Xg.tab = b.dataset.k; localStorage.setItem('xg_tab', Xg.tab); openXiaoge(true);
+    Xg.tab = b.dataset.k; lsSet('xg_tab', Xg.tab); openXiaoge(true);
   }));
   const stocks = [...box.querySelectorAll('.xg-row')].map(el => ({ stock_id: el.dataset.id, stock_name: el.dataset.name }));
   box.querySelectorAll('.xg-row').forEach(el => el.addEventListener('click', () => {

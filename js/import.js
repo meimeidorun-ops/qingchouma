@@ -79,15 +79,16 @@ async function applyAnchorsItems(items, epsYear) {
 // ---- Import watchlist ----
 async function importWatchlist(raw) {
   await ensureStockIndex();
-  const codes = raw.split(/[,，、;；\s]+/).map(s => s.trim()).filter(Boolean);
-  const byId = new Map(stockIndex.map(s => [s.stock_id, s]));
+  const codes = raw.normalize('NFKC').toUpperCase().split(/[,，、;；\s]+/).map(s => s.trim()).filter(Boolean);
+  const byId = new Map(stockIndex.map(s => [s.stock_id, s])), byNm = new Map(stockIndex.map(s => [stockKey(s)[1], s]));
   const list = getWatchlist();
   const existingIds = new Set(list.map(s => s.stock_id));
   let added = 0, same = 0;
   const notFound = [];
   const newStocks = [];
   const g = activeGroup();
-  for (const code of new Set(codes)) {
+  for (const c0 of new Set(codes)) {
+    const code = byId.has(c0) || existingIds.has(c0) ? c0 : (byNm.get(txtQuery(c0)) || {}).stock_id || c0;   // 貼名稱也可以
     if (existingIds.has(code)) {  // 已經在自選：只補進目前這個清單
       if (!g.ids.includes(code)) { g.ids.push(code); added++; } else same++;
       continue;

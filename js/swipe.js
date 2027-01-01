@@ -138,7 +138,7 @@ function wlSwipeClose(now) {
   // 第一次用新版時提示一次
   const hint = () => {
     if ($('#toast') && $('#toast').classList.contains('show')) { setTimeout(hint, 8000); return; }   // 別蓋掉正在顯示的「復原」（2026-12-31 修：剛移除的股票會救不回來）
-    if (lsGet('sw_hint') || !homeActive() || !box.querySelector('.wl-item') || $('#modal').classList.contains('active')) return;
+    if (lsGet('sw_hint') || !homeActive() || $('#screen-home').classList.contains('hm-on') || !box.querySelector('.wl-item') || $('#modal').classList.contains('active')) return;
     lsSet('sw_hint', '1');
     toastOk('新手勢：左滑移除・右滑換清單・下拉新增');
   };

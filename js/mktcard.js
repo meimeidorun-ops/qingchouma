@@ -85,26 +85,15 @@
       b.classList.toggle('off', !ok);
       let dot = '';
       if (ok && x.k === 'wk-bar') dot = el.querySelector('b.up') ? 'up' : el.querySelector('b.down') ? 'down' : '';
-      if (ok && x.k === 'xg-bar' && el.querySelector('.xg-new')) dot = 'gold';
       if (ok && x.k === 'rep-bar' && el.querySelector('.rep-hit')) dot = 'gold';
       b.querySelector('.ht-dot').className = 'ht-dot' + (dot ? ' ' + dot : '');
       b.title = ok ? el.textContent.replace(/\s+/g, ' ').trim() : `${x.why}：還沒有資料`;
     });
     card.hidden = !hasData('idx-bar');
-    // 週MACD 點 → 底部「大盤」鈕
-    const nb = document.querySelector('#bottom-nav [data-nav="index"] .bn-ic');
-    if (nb) {
-      let d = nb.querySelector('.ht-dot');
-      if (!d) { d = document.createElement('i'); d.className = 'ht-dot'; nb.appendChild(d); }
-      const wk = document.getElementById('wk-bar');
-      const wd = hasData('wk-bar') ? (wk.querySelector('b.up') ? 'up' : wk.querySelector('b.down') ? 'down' : '') : '';
-      d.className = 'ht-dot' + (wd ? ' ' + wd : '');
-      nb.parentNode.title = hasData('wk-bar') ? wk.textContent.replace(/\s+/g, ' ').trim() : '';
-    }
+    // 2027-01-01（v156）：首頁只留「報告」一個點；週MACD 的紅綠點拿掉（看不懂、又像有通知）
   }
   let t = 0;
   const mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(apply, 50); });
   mo.observe(card, { subtree: true, attributes: true, attributeFilter: ['hidden', 'class'], childList: true, characterData: true });
   apply();
-  setTimeout(apply, 0);  // 底部導覽列在這之後才建立，等它出來再貼一次點
 })();

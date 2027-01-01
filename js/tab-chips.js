@@ -320,7 +320,7 @@ function paintBranchMode() {
 }
 $$('#branch-mode .range-btn').forEach(btn => btn.addEventListener('click', () => {
   branchMode = btn.dataset.mode;
-  localStorage.setItem('branch_mode', branchMode);
+  lsSet('branch_mode', branchMode);
   paintBranchMode();
   loadBranch();
 }));
@@ -379,7 +379,7 @@ async function loadWarrantBranch() {
     const tot = a => a.reduce((s, r) => s + r.call, 0);
     const span = days.length > 1 ? `近 ${days.length} 天・到 ${mdTxt(d.days[0])}` : mdTxt(d.days[0]);
     const net = tot(rows);
-    sum.innerHTML = ansHtml('認購權證買賣相抵', span, `<span><span class="${signClass(net)}">${wan(net)}</span> 萬元</span>`,
+    sum.innerHTML = !buy.length && !sell.length ? ansHtml('認購權證買賣相抵', span, '沒有大買賣', '這段時間沒有分點大買或大賣這檔的認購權證') : ansHtml('認購權證買賣相抵', span, `<span><span class="${signClass(net)}">${wan(net)}</span> 萬元</span>`,
       `買最多的 ${buy.length} 個分點 <b class="up">${wan(tot(buy))}</b>・賣最多的 ${sell.length} 個 <b class="down">${wan(tot(sell))}</b> 萬元`);
     const all = buy.concat(sell), max = Math.max(1, ...all.map(r => Math.abs(r.call)));
     const tag = r => typeof branchTypeTag === 'function' ? branchTypeTag(r) : '';
@@ -729,7 +729,7 @@ function brTypeInit(stock, tk, d) {
     const hint = det.querySelector('summary .dim');
     if (hint) hint.textContent = '';
   };
-  if (cached) { show(cached); return det.addEventListener('toggle', () => localStorage.setItem('brt_open', det.open ? '1' : '0')); }
+  if (cached) { show(cached); return det.addEventListener('toggle', () => lsSet('brt_open', det.open ? '1' : '0')); }
   let started = false;
   const run = async () => {
     if (started) return;
@@ -761,7 +761,7 @@ function brTypeInit(stock, tk, d) {
     else try { localStorage.setItem(key, JSON.stringify(res)); } catch (e) {}
   };
   det.addEventListener('toggle', () => {
-    localStorage.setItem('brt_open', det.open ? '1' : '0');
+    lsSet('brt_open', det.open ? '1' : '0');
     if (det.open) run();
   });
   if (open) run();

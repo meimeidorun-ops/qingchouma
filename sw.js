@@ -1,4 +1,4 @@
-const CACHE = 'qingchoumaka-v155';
+const CACHE = 'qingchoumaka-v156';
 const ASSETS = [
   './',
   'index.html',
@@ -12,15 +12,27 @@ const CDN_HOSTS = ['cdn.jsdelivr.net', 'unpkg.com', 'cdnjs.cloudflare.com'];
 
 self.addEventListener('install', (e) => {
   // cache:'reload' bypasses the HTTP cache so a new SW never stores stale files.
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })))));
-  self.skipWaiting();
+  // 2027-01-01：整套 js/css 在這裡就存好（名單從 index.html 讀，不用另外維護），存齊了才換版、刪舊快取。
+  // 原本第一次開完就離線、或剛換版就斷線，App 會開不起來。
+  e.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    await c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })));
+    const html = await (await c.match('index.html')).text();
+    const v = (/APP_V = '(\d+)'/.exec(html) || [])[1], list = (/\[('icons'[^\]]+)\]/.exec(html) || [])[1];
+    if (v && list) {
+      const urls = list.match(/'[\w-]+'/g).map(x => `js/${x.slice(1, -1)}.js?v=${v}`).concat(`css/style.css?v=${v}`);
+      await c.addAll(urls.map(u => new Request(u, { cache: 'no-cache' })));
+    }
+    const lw = (/https:\/\/cdn\.jsdelivr\.net[^'"]+/.exec(html) || [])[0];   // 圖表程式庫：抓不到不擋換版，最多等 8 秒
+    if (lw) await Promise.race([c.add(new Request(lw, { mode: 'cors', credentials: 'omit' })).catch(() => {}), new Promise(r => setTimeout(r, 8000))]);
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (e) => {
@@ -56,8 +68,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   const key = isData ? url.origin + url.pathname : e.request;
-  e.respondWith(
-    fetch(e.request, { cache: 'no-cache' }).then(res => {
+  const net = fetch(e.request, { cache: 'no-cache' }).then(res => {
       if (res.ok) {
         const copy = res.clone();
         // 2026-12-14（v129）：資料檔版本標記沒變就不重寫離線快取（原本每 5 分鐘把 inst／margin 約 1.5MB 重寫一次）
@@ -69,7 +80,12 @@ self.addEventListener('fetch', (e) => {
         })).catch(() => {});
       }
       return res;
-    // 離線：用快取；只有「開頁面」才退回 index.html（資料檔 .json 不可以拿 HTML 頂替，會變成解析錯誤）
-    }).catch(() => caches.match(key).then(c => c || (e.request.mode === 'navigate' ? caches.match('index.html') : Response.error())))
-  );
+    });
+  // 離線、或收訊差一直沒回應（開頁面等 3 秒、資料等 8 秒）：先用快取，網路回來再更新快取。
+  // 只有「開頁面」才退回 index.html（資料檔 .json 不可以拿 HTML 頂替，會變成解析錯誤）
+  const nav = e.request.mode === 'navigate';
+  const old = () => caches.match(key).then(c => c || (nav ? caches.match('index.html') : undefined));
+  const slow = new Promise(r => setTimeout(r, nav ? 3000 : 8000)).then(old).then(c => c || net);
+  e.waitUntil(net.catch(() => {}));
+  e.respondWith(Promise.race([net.catch(() => old().then(c => c || Response.error())), slow.catch(() => Response.error())]));
 });

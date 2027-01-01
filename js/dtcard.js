@@ -29,8 +29,8 @@
     if (has('dt-insight')) {
       const full = { 基: '基本', 估: '估值', 籌: '籌碼', 技: '技術' };
       const chips = [...el('dt-insight').querySelectorAll('.ins-chip')].map(c => {
-        const lbl = (c.querySelector('i') || {}).textContent || '', cls = c.classList.contains('up') ? 'up' : c.classList.contains('down') ? 'down' : '';
-        return `<span class="ds4">${full[lbl] || lbl}<b class="${cls}">${c.textContent.replace(lbl, '').trim()}</b></span>`;
+        const lbl = (c.querySelector('i') || {}).textContent || '';
+        return `<span class="ds4">${full[lbl] || lbl}<b>${c.textContent.replace(lbl, '').trim()}</b></span>`;
       });
       if (chips.length) return chips.join('');
     }
@@ -52,6 +52,9 @@
     sum.innerHTML = cells + '<i class="ds-chev"></i>';
     sum.setAttribute('aria-expanded', String(open));
   }
+
+  // 「總覽」頁不顯示這張卡（四面向已經在頁面裡）→ 評分改成點股名旁的數字
+  if (el('dt-sc')) el('dt-sc').addEventListener('click', () => { const b = el('dt-score'); if (b && !b.hidden && b.onclick) b.onclick(); });
 
   sum.addEventListener('click', e => {
     e.stopPropagation();

@@ -62,7 +62,7 @@ async function loadEtf() {
       for (let i = n - 1; i >= 0 && rows.length < 30; i--) {
         if (h[0][i] == null) continue;
         const du = i > 0 && h[0][i - 1] != null ? h[0][i] - h[0][i - 1] : null;
-        rows.push(`<tr><td>${days[i].slice(5)}</td><td>${h[2][i] != null ? numFmt(h[2][i], 2) : '—'}</td><td>${h[1][i] != null ? numFmt(h[1][i], 2) : '—'}</td>
+        rows.push(`<tr><td>${days[i].slice(5).replace('-', '/')}</td><td>${h[2][i] != null ? numFmt(h[2][i], 2) : '—'}</td><td>${h[1][i] != null ? numFmt(h[1][i], 2) : '—'}</td>
           <td class="${premCls(h[3][i])}">${h[3][i] != null ? (h[3][i] > 0 ? '+' : '') + h[3][i].toFixed(2) + '%' : '—'}</td>
           <td class="${signClass(du)}">${du == null ? '—' : (du > 0 ? '+' : '') + numFmt(du / 1000)}</td>
           <td class="${signClass(du)}">${du == null || h[1][i] == null ? '—' : (du > 0 ? '+' : '') + yi(du * h[1][i])}</td>

@@ -75,7 +75,16 @@ function ixWeekClosed(bar) {
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   if (ixWeekKey(today) !== ixWeekKey(bar.date)) return true;
   const wd = now.getDay(), hm = now.getHours() * 100 + now.getMinutes();
-  return wd === 6 || wd === 0 || (wd === 5 && hm >= 1330);
+  let off = false; try { off = localStorage.getItem('tw_closed_day') === today.replace(/-/g, ''); } catch (e) {}
+  return wd === 6 || wd === 0 || (wd === 5 && (hm >= 1330 || off));
+}
+// 這個月還有沒有交易日：今天收盤後，後面到月底都是週末就算走完了
+function ixMonthOpen() {
+  const now = new Date(Date.now() + (480 + new Date().getTimezoneOffset()) * 60000), m = now.getMonth(), d = new Date(now);
+  let off = false; try { off = localStorage.getItem('tw_closed_day') === twToday(); } catch (e) {}
+  if (off || now.getHours() * 100 + now.getMinutes() >= 1330) d.setDate(d.getDate() + 1);
+  while (d.getMonth() === m) { if (d.getDay() % 6) return true; d.setDate(d.getDate() + 1); }
+  return false;
 }
 
 // 法人買賣金額 → aggregateInstitutionalByDate 用的列（buy/sell，單位隨 scale）
@@ -131,7 +140,7 @@ async function ixDrawMain() {
       Ix.charts.k._ixKey = key; box._ixMkt = mkt + view;
       if (range) { try { Ix.charts.k.timeScale().setVisibleLogicalRange(range); } catch (e) {} }
       const last = rows[rows.length - 1];
-      $('#ix-note').textContent = view === 'w' ? (ixWeekClosed(last) ? '' : '這週還沒收完') : last.date.slice(0, 7) === twDateStr().slice(0, 7) ? '這個月還沒過完' : '';
+      $('#ix-note').textContent = view === 'w' ? (ixWeekClosed(last) ? '' : '這週還沒收完') : last.date.slice(0, 7) === twDateStr().slice(0, 7) && ixMonthOpen() ? '這個月還沒過完' : '';
       return;
     }
     const [rows, m] = await Promise.all([ixDaily(Ix.range), Mk.load('market').catch(() => null)]);
@@ -166,7 +175,7 @@ async function ixDrawChips() {
     const sum = i => [s.f[i], s.t[i], s.d[i]].every(v => v == null) ? null : (s.f[i] || 0) + (s.t[i] || 0) + (s.d[i] || 0);
     const td = v => `<td class="${v == null ? 'flat' : signClass(v)}">${v == null ? '—' : (v > 0 ? '+' : '') + numFmt(v, 2)}</td>`;
     const idx = m.days.map((d, i) => i).reverse().filter(i => s.f[i] != null || s.mg[i] != null);
-    $('#ix-inst-table tbody').innerHTML = idx.filter(i => s.f[i] != null).slice(0, 30).map(i => `<tr><td>${m.days[i].slice(5)}</td>${td(s.f[i])}${td(s.t[i])}${td(s.d[i])}${td(sum(i))}</tr>`).join('');
+    $('#ix-inst-table tbody').innerHTML = idx.filter(i => s.f[i] != null).slice(0, 30).map(i => `<tr><td>${m.days[i].slice(5).replace('-', '/')}</td>${td(s.f[i])}${td(s.t[i])}${td(s.d[i])}${td(sum(i))}</tr>`).join('');
     foldTable($('#ix-inst-table'), '天');
     // 融資融券
     const pxMap = new Map(px.map(r => [r.date, r.close]));
@@ -180,7 +189,7 @@ async function ixDrawChips() {
       const dm = j != null ? s.mg[i] - s.mg[j] : null;
       const dsh = j != null && s.sh[i] != null && s.sh[j] != null ? s.sh[i] - s.sh[j] : null;
       const ratio = s.mgl[i] ? (s.sh[i] / s.mgl[i] * 100).toFixed(2) + '%' : '—';
-      return `<tr><td>${m.days[i].slice(5)}</td><td>${numFmt(s.mg[i], 2)}</td>${td(dm == null ? null : Math.round(dm * 100) / 100)}<td>${numFmt(s.sh[i])}</td>${dsh == null ? '<td class="flat">—</td>' : `<td class="${signClass(dsh)}">${dsh > 0 ? '+' : ''}${numFmt(dsh)}</td>`}<td>${ratio}</td></tr>`;
+      return `<tr><td>${m.days[i].slice(5).replace('-', '/')}</td><td>${numFmt(s.mg[i], 2)}</td>${td(dm == null ? null : Math.round(dm * 100) / 100)}<td>${numFmt(s.sh[i])}</td>${dsh == null ? '<td class="flat">—</td>' : `<td class="${signClass(dsh)}">${dsh > 0 ? '+' : ''}${numFmt(dsh)}</td>`}<td>${ratio}</td></tr>`;
     }).join('');
     foldTable($('#ix-margin-table'), '天');
   } catch (e) {
@@ -195,9 +204,9 @@ function ixWho3(m, s) {
   let i = m.days.length - 1; while (i >= 0 && s.f[i] == null) i--;
   const box = $('#ix-who3');
   if (i < 0) { box.innerHTML = '<div class="empty-hint">沒有資料</div>'; $('#ix-who-d').textContent = ''; return; }
-  const R = [['外資', s.f], ['投信', s.t], ['自營商', s.d]], v = R.map(r => r[1][i]), mx = Math.max(...v.map(x => Math.abs(x || 0)), 1), sum = v.reduce((a, x) => a + (x || 0), 0);
+  const R = [['外資', s.f], ['投信', s.t], ['自營', s.d]], v = R.map(r => r[1][i]), mx = Math.max(...v.map(x => Math.abs(x || 0)), 1), sum = v.reduce((a, x) => a + (x || 0), 0);
   const s5 = a => a.slice(Math.max(0, i - 4), i + 1).reduce((x, y) => x + (y || 0), 0), n = Math.min(5, i + 1), sg = x => x == null ? '—' : `${x > 0 ? '+' : ''}${numFmt(x, Math.abs(x) >= 100 ? 0 : 1)}`;
-  $('#ix-who-d').textContent = mdTxt(m.days[i]);
+  $('#ix-who-d').textContent = `${Ix.mkt === 'otc' ? '上櫃' : '上市'}・${mdTxt(m.days[i])}`;
   box.innerHTML = `<div class="vz-big"><b class="${signClass(sum)}">${sg(sum)}</b> 億<small>合計</small></div>
     <div class="w3"><p class="h"><span></span><span></span><span>當天</span><span>近 ${n} 天</span></p>${R.map((r, k) => `<p><span>${r[0]}</span>${vzDiv(v[k], mx)}<b class="${signClass(v[k])}">${sg(v[k])}</b><em class="${signClass(s5(r[1]))}">${sg(s5(r[1]))}</em></p>`).join('')}</div>`;
 }
@@ -224,10 +233,10 @@ function ixFoldShow(k) {
   if (k && typeof paintIndexTemp === 'function') (k === 'temp' ? paintIndexTemp : paintIndexVal)();
 }
 $('#ix-now').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) ixFoldShow(b.getAttribute('aria-expanded') === 'true' ? null : b.dataset.f); });
-$('#ix-inst-i').addEventListener('click', () => { showModal('<div class="modal-title">三大法人</div><div class="vz-info">外資、投信、自營商當天「買進 − 賣出」的金額，單位是億元。紅色＝買比較多，綠色＝賣比較多。<br><br>證交所晚上會再修正一次數字，所以傍晚看到的可能跟晚上不一樣。<br><br>資料：證交所（上市）、櫃買中心（上櫃）；指數走勢來自鉅亨。</div><button class="modal-btn" id="ii-ok" style="text-align:center">知道了</button>'); $('#ii-ok').onclick = closeModal; });
+$('#ix-inst-i').addEventListener('click', () => { showModal('<div class="modal-title">三大法人</div><div class="vz-info">外資、投信、自營商當天「買進 − 賣出」的金額，單位是億元。這裡只算上面選到的那個市場；「盤後報告」是上市加上櫃，所以數字不一樣。紅色＝買比較多，綠色＝賣比較多。<br><br>證交所晚上會再修正一次數字，所以傍晚看到的可能跟晚上不一樣。<br><br>資料：證交所（上市）、櫃買中心（上櫃）；指數走勢來自鉅亨。</div><button class="modal-btn" id="ii-ok" style="text-align:center">知道了</button>'); $('#ii-ok').onclick = closeModal; });
 
 function openIndex(mkt, opt) {
-  if (mkt) { Ix.mkt = mkt; localStorage.setItem('ix_mkt', mkt); }
+  if (mkt) { Ix.mkt = mkt; lsSet('ix_mkt', mkt); }
   // 從首頁「週MACD」提醒進來：暫時切到週K＋MACD（不改使用者存的設定；按了其他按鈕就照常存）
   if (opt && opt.view) { Ix.view = opt.view; Ix.tmp = true; if (!Ix.indW) Ix.indW = 'macd'; }
   else if (Ix.tmp && !opt) { Ix.tmp = false; Ix.view = localStorage.getItem('ix_view') || 'd'; Ix.indW = localStorage.getItem('ix_ind_w') ?? 'macd'; }
@@ -258,8 +267,8 @@ $('#btn-ix-back').addEventListener('click', () => { clearInterval(Ix.timer); goH
 $('#ix-mkt').addEventListener('click', e => { const m = e.target.dataset.m; if (!m || m === Ix.mkt) return; openIndex(m, Ix.tmp ? { keep: 1 } : null); });
 $('#ix-view').addEventListener('click', e => {
   const ds = e.target.dataset;
-  if (ds.v) { Ix.view = ds.v; Ix.tmp = false; localStorage.setItem('ix_view', ds.v); }
-  else if (ds.r) { Ix.range = Number(ds.r); localStorage.setItem('ix_range', ds.r); }
+  if (ds.v) { Ix.view = ds.v; Ix.tmp = false; lsSet('ix_view', ds.v); }
+  else if (ds.r) { Ix.range = Number(ds.r); lsSet('ix_range', ds.r); }
   else return;
   ixPaintBars();
   $('#ix-chart').innerHTML = '';
@@ -267,9 +276,9 @@ $('#ix-view').addEventListener('click', e => {
 });
 $('#ix-layers').addEventListener('click', e => {
   const ds = e.target.dataset;
-  if (ds.layer === 'inst') { Ix.showInst = !Ix.showInst; localStorage.setItem('ix_inst', Ix.showInst ? '1' : '0'); }
-  else if (ds.ind !== undefined && ixIsPeriod()) { Ix.indW = Ix.indW === ds.ind ? '' : ds.ind; if (!Ix.tmp) localStorage.setItem('ix_ind_w', Ix.indW); }
-  else if (ds.ind !== undefined) { Ix.ind = Ix.ind === ds.ind ? '' : ds.ind; localStorage.setItem('ix_ind', Ix.ind); }
+  if (ds.layer === 'inst') { Ix.showInst = !Ix.showInst; lsSet('ix_inst', Ix.showInst ? '1' : '0'); }
+  else if (ds.ind !== undefined && ixIsPeriod()) { Ix.indW = Ix.indW === ds.ind ? '' : ds.ind; if (!Ix.tmp) lsSet('ix_ind_w', Ix.indW); }
+  else if (ds.ind !== undefined) { Ix.ind = Ix.ind === ds.ind ? '' : ds.ind; lsSet('ix_ind', Ix.ind); }
   else return;
   ixPaintBars();
   ixDrawMain();

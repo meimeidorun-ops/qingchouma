@@ -35,8 +35,19 @@ const tmParts = t => {
 const tmTick = (t, type) => { const [y, m, d, hm] = tmParts(t); return type === 0 ? String(y) : type === 1 ? `${m}月` : type === 2 ? `${m}/${d}` : hm || `${m}/${d}`; };
 const tmFull = t => { const [y, m, d, hm] = tmParts(t); return hm ? `${m}/${d} ${hm}` : `${y}/${m}/${d}`; };
 
+// 圖表程式庫還沒下載好就先記下來，好了把正在看的那一頁重畫一次
+let lwMissed = false;
+window.addEventListener('lw-ready', () => {
+  if (!lwMissed) return;
+  lwMissed = false;
+  const id = (document.querySelector('.screen.active') || {}).id;
+  if (id === 'screen-detail') { const b = document.querySelector('.tab-btn.active'); if (b) b.click(); }
+  else if (id === 'screen-index') openIndex(Ix.mkt);
+  else if (id === 'screen-global') openGlobal();
+});
 function makeChart(container, opts = {}) {
   disposeChart(container);
+  if (!window.LightweightCharts) { lwMissed = true; throw new Error('圖表元件還在下載，好了會自動出現'); }
   const chart = LightweightCharts.createChart(container, {
     layout: {
       attributionLogo: false,  // 標誌會蓋住圖；出處與連結寫在「使用說明」最下面（授權要求，不要拿掉）
@@ -296,7 +307,7 @@ function renderKLine(container, priceRows, opts = {}) {
   // ---- (optional) 融資：每日增減（柱）＋餘額（線，右軸另一個刻度）（2026-11-21） ----
   const marginRows = (opts.marginRows || []).filter(r => inDates.has(r.date));
   if (opts.showMargin && marginRows.length) {
-    const chgSeries = chart.addSeries(LightweightCharts.HistogramSeries, { priceFormat: { type: 'volume' }, priceScaleId: 'mg-chg' }, paneIdx);
+    const chgSeries = chart.addSeries(LightweightCharts.HistogramSeries, { priceFormat: { type: 'volume' }, priceScaleId: 'mg-chg', lastValueVisible: false, priceLineVisible: false }, paneIdx);
     chgSeries.setData(marginRows.filter(r => r.chg != null).map(r => ({ time: r.date, value: r.chg, color: r.chg >= 0 ? 'rgba(255,77,94,0.6)' : 'rgba(25,211,140,0.6)' })));
     const balSeries = chart.addSeries(LightweightCharts.LineSeries, { color: CO.gold, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, priceFormat: qtyFmt(marginRows.map(r => r.bal)) }, paneIdx);
     balSeries.setData(marginRows.filter(r => r.bal != null).map(r => ({ time: r.date, value: r.bal })));
@@ -477,7 +488,7 @@ function klineInfo(chart, el, rows, o) {
   const holdAt = d => { let v = null; for (const h of hold) { if (h.date <= d) v = h; else break; } return v; };
   const D2 = o.dec ?? 2;
   const dp = v => o.compact && Math.abs(v) >= 1e4 ? 0 : D2 === 2 && o.auto && Math.abs(v) >= 500 ? 0 : D2;  // 500 元以上沒有小數（週月K 會同時有 500 上下的價格）
-  const f = (v, d = dp(v)) => v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const f = (v, d = dp(v)) => v == null || !isFinite(v) ? '—' : nfmt(d).format(Number(v));
   const cls = v => v > 0 ? 'up' : v < 0 ? 'down' : '';
   const when = t => {
     // 分 K 的時間戳在畫圖前已經 +8 小時（圖表套件只顯示 UTC），這裡不要再加（2026-11-26 修：原本 13:30 顯示成 21:30）
@@ -524,7 +535,8 @@ function klineInfo(chart, el, rows, o) {
   if (rows.length && el.offsetParent !== null) {
     const w = s => { const t = s.replace(/<[^>]*>/g, ''); let n = 0; for (const ch of t) n += ch.charCodeAt(0) > 255 ? 2 : 1; return n; };
     const cand = new Set([rows.length - 1]);
-    const scored = rows.map((_, i) => [i, w(html(i))]).sort((a, b) => b[1] - a[1]);
+    const from = Math.max(0, rows.length - 90);   // 只量最近看得到的，更早的滑到時再長高（原本整年都量，手機會停半秒）
+    const scored = rows.slice(from).map((_, k) => [from + k, w(html(from + k))]).sort((a, b) => b[1] - a[1]);
     scored.slice(0, 6).forEach(s => cand.add(s[0]));
     if (patBy.size) rows.forEach((r, i) => { if (patBy.has(String(r.date)) && cand.size < 14) cand.add(i); });
     cand.forEach(i => { el.innerHTML = html(i); fit(); });
@@ -671,6 +683,8 @@ function renderMargin(container, margin, short, price, o = {}) {
 
 // 月營收：上格＝營收、下格＝跟去年同月比。去年同月 ≤0（證券業常見）算不出有意義的年增率 → 不畫
 function revYoy(cur, base) { return base > 0 && cur >= 0 ? (cur - base) / base * 100 : null; }
+// 單一數量的長條：最新一根亮金、近一年暗金、更早灰；負的藍灰（紅綠只給漲跌）
+const barTone = (v, i, n, yr) => v < 0 ? '#6B7690' : i === n - 1 ? '#FFD166' : i >= n - yr ? '#A98A48' : '#565347';
 function renderRevenue(container, rows) {
   container.innerHTML = '';
   const chart = makeChart(container, STATIC_CHART);
@@ -680,14 +694,14 @@ function renderRevenue(container, rows) {
   const yoy = s.map(r => revYoy(r.revenue, by.get(`${r.revenue_year - 1}-${r.revenue_month}`)));
   const ok = yoy.some(v => v != null), qo = { priceLineVisible: false, lastValueVisible: false };
   chart.addSeries(LightweightCharts.HistogramSeries, { ...qo, priceFormat: qtyFmt(s.map(r => r.revenue), true) }, 0)
-    .setData(s.map(r => ({ time: time(r), value: r.revenue, color: 'rgba(122,162,247,0.75)' })));
+    .setData(s.map((r, i) => ({ time: time(r), value: r.revenue, color: barTone(r.revenue, i, s.length, 12) })));
   if (ok) {
     // 去年基期很低時會衝到好幾百 %，把其他月份壓扁 → 圖上最多畫到 ±150%（左上角的數字是真的）
     chart.addSeries(LightweightCharts.HistogramSeries, { ...qo, priceFormat: { type: 'custom', minMove: 1, formatter: v => `${Math.round(v)}%` } }, 1)
       .setData(s.map((r, i) => yoy[i] == null ? { time: time(r) } : { time: time(r), value: Math.max(-100, Math.min(150, yoy[i])), color: yoy[i] >= 0 ? UP_COLOR : DOWN_COLOR }));
     const p = chart.panes(); p[0].setStretchFactor(3); p[1].setStretchFactor(2);
   }
-  const labs = [{ pane: 0, name: '單月營收', dot: CO.blue, top: 0.18, bottom: s.some(r => r.revenue < 0) ? 0.05 : 0, val: i => lbN(s[i].revenue, fmtMoney) }];
+  const labs = [{ pane: 0, name: '單月營收', dot: CO.gold, top: 0.18, bottom: s.some(r => r.revenue < 0) ? 0.05 : 0, val: i => lbN(s[i].revenue, fmtMoney) }];
   if (ok) labs.push({ pane: 1, name: '年增', top: 0.26, val: i => lbSg(yoy[i], v => numFmt(v, 1) + '%') });
   labelPanes(chart, container, s.map(time), labs, t => { const [y, m] = tmParts(t); return `${y}年${m}月`; });
   showAllBars(chart, s.length);
@@ -699,10 +713,10 @@ function renderEPS(container, quarters, per = 4) {
   container.innerHTML = '';
   const chart = makeChart(container, STATIC_CHART);
   const bar = chart.addSeries(LightweightCharts.HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: { type: 'price', precision: Math.max(0, ...quarters.map(q => Math.abs(q.eps))) >= 10 ? 0 : 1, minMove: 0.1 } }, 0);
-  bar.setData(quarters.map(q => ({ time: q.date, value: q.eps, color: q.eps >= 0 ? 'rgba(122,162,247,0.8)' : DOWN_COLOR })));
+  bar.setData(quarters.map((q, i) => ({ time: q.date, value: q.eps, color: barTone(q.eps, i, quarters.length, per) })));
   // 日期軸寫「哪一季」（原本寫 12月、3月，要自己換算）
   chart.applyOptions({ timeScale: { tickMarkFormatter: t => lab(t) } });
-  labelPanes(chart, container, quarters.map(q => q.date), [{ pane: 0, name: per === 2 ? '每半年 EPS' : '每季 EPS', top: 0.14, bottom: quarters.some(q => q.eps < 0) ? 0.05 : 0, dot: CO.blue, val: i => lbN(quarters[i].eps, v => numFmt(v, 2), '元') }], lab);
+  labelPanes(chart, container, quarters.map(q => q.date), [{ pane: 0, name: per === 2 ? '每半年 EPS' : '每季 EPS', top: 0.14, bottom: quarters.some(q => q.eps < 0) ? 0.05 : 0, dot: CO.gold, val: i => lbN(quarters[i].eps, v => numFmt(v, 2), '元') }], lab);
   showAllBars(chart, quarters.length);
   return chart;
 }

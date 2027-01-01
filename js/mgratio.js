@@ -8,7 +8,7 @@ const MGR_BANDS = [[130, '低於追繳線', '<130%', 'mgr-hot'], [140, '接近�
 function mgrBand(v) { for (const b of MGR_BANDS) if (v < b[0]) return b; return MGR_BANDS[3]; }
 const mgrMD = d => d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : '';
 const mgrPct = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
-function mgrBindToggle(el, key) { el.addEventListener('toggle', () => localStorage.setItem(key, el.open ? '1' : '0')); }
+function mgrBindToggle(el, key) { el.addEventListener('toggle', () => lsSet(key, el.open ? '1' : '0')); }
 function mgrStale(d) { return d && (Date.now() - new Date(d + 'T21:00:00+08:00').getTime()) > 5 * 864e5; }
 
 async function mgrPaintStock(stock, tk) {

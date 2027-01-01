@@ -64,7 +64,7 @@ setInterval(() => { if (!document.hidden && Rep.r && $('#screen-report').classLi
 function repPaint() {
   const r = Rep.r, box = $('#report-body');
   if (!r.v) { box.innerHTML = `<div class="ans"><div class="ans-t">${repMd(r.date)}</div>${(r.headline || []).map(h => `<div class="ans-s">${mkEsc(h)}</div>`).join('')}</div>`; return; }
-  const w = repWhen(r, Rep.day); Rep.min = w.s;
+  const w = repWhen(r, Rep.day), D = r.date === twDateStr() ? '今天' : mdTxt(r.date); Rep.min = w.s;   // 休市日、隔天早上看的是前一個交易日 → 不能寫「今天」
   const day = Rep.map || new Map(), wl = getWatchlist(), star = new Set(wl.map(s => s.stock_id)), esc = mkEsc;
   const sect = (t, s) => `<h2 class="section-label">${t}${s ? `<small>${s}</small>` : ''}</h2>`;
   const fold = (k, t, s, html) => `<details class="rp-d" data-k="${k}"${Rep.open.has(k) ? ' open' : ''}><summary><b>${t}</b><small>${s || ''}</small></summary>${html}</details>`;
@@ -76,28 +76,28 @@ function repPaint() {
   // 漲跌家數那格的下面畫一條紅綠比例（2026-12-31，v154）
   const ud = t => { const m = t.k === 'ud' && /^(\d+)／(\d+)$/.exec(String(t.v).replace(/,/g, '')); return m && +m[1] + +m[2] ? `<i class="ud" aria-hidden="true"><i style="flex:${m[1]}"></i><i style="flex:${m[2]}"></i></i>` : `<small>${esc(t.s) || '&nbsp;'}</small>`; };
   h += `<div class="gt-grid">${r.tiles.map(t => `<div class="gt"><span>${t.t}</span><b class="${t.c > 0 ? 'up' : t.c < 0 ? 'down' : ''}">${esc(t.v)}</b>${ud(t)}</div>`).join('')}</div>`;
-  if (r.notes.length) h += sect('盤勢重點') + `<ul class="rp-ul">${r.notes.slice(0, 3).map(n => `<li>${esc(n)}</li>`).join('')}</ul>${r.notes.length > 3 ? `<details class="ix-more rp-more" data-k="notes"${Rep.open.has('notes') ? ' open' : ''}><summary>還有 ${r.notes.length - 3} 點</summary><ul class="rp-ul">${r.notes.slice(3).map(n => `<li>${esc(n)}</li>`).join('')}</ul></details>` : ''}`;
+  if (r.notes.length) h += sect('盤勢重點') + `<ul class="rp-ul">${r.notes.slice(0, 1).map(n => `<li>${esc(n)}</li>`).join('')}</ul>${r.notes.length > 1 ? `<details class="ix-more rp-more" data-k="notes"${Rep.open.has('notes') ? ' open' : ''}><summary>還有 ${r.notes.length - 1} 點</summary><ul class="rp-ul">${r.notes.slice(1).map(n => `<li>${esc(n)}</li>`).join('')}</ul></details>` : ''}`;
 
   // 三大法人
-  h += sect('三大法人', r.instOk ? '億元' : '');
+  h += sect('三大法人', r.instOk ? '上市＋上櫃・億元' : '');
   if (!r.instOk) h += `<p class="rp-p">${w.now && w.hm < 1200 ? '今天的法人買賣約 19:30 公布，公布後這裡會自動補上' : w.now && w.hm < 1310 ? '今天的法人買賣還沒抓到，21:40 會再抓一次' : '這天的法人買賣沒有抓到'}</p>`;
   else {
     const mx = Math.max(...r.inst.map(x => Math.abs(x.v)), 1);
-    h += `<div class="rp-i"><div class="hd"><span></span><span></span><span>今天</span><span>近 5 天</span></div>${r.inst.map(x => `<div><span class="n"><b>${x.n}</b>${Math.abs(x.st) >= 2 ? `<small>連${x.st > 0 ? '買' : '賣'} ${Math.abs(x.st)} 天</small>` : ''}</span>`
+    h += `<div class="rp-i"><div class="hd"><span></span><span></span><span>${D}</span><span>近 5 天</span></div>${r.inst.map(x => `<div><span class="n"><b>${x.n}</b>${Math.abs(x.st) >= 2 ? `<small>連${x.st > 0 ? '買' : '賣'} ${Math.abs(x.st)} 天</small>` : ''}</span>`
       + `<span class="b"><i class="${x.v < 0 ? 'down' : 'up'}" style="width:${(Math.abs(x.v) / mx * 50).toFixed(1)}%"></i></span><b class="${signClass(x.v)}">${repN(x.v)}</b><em>${repN(x.v5)}</em></div>`).join('')}</div>`;
     const F = r.flow[Rep.by], col = (k, nm) => { const x = F[k], row = a => `<p class="br-go" role="button" tabindex="0" data-${Rep.by === 'grp' ? 'grp' : 'id'}="${a[0]}" data-nm="${esc(a[1])}"><span>${esc(a[1])}</span>${a[3] ? '<u>ETF</u>' : ''}<b class="${signClass(a[2])}">${repN(a[2])}</b></p>`;
-      return `<div><h4>${nm}<small>今天</small></h4>${x.buy.slice(0, Rep.by === 'grp' ? 3 : 5).map(row).join('') || '<p class="dim">沒有明顯買超</p>'}<hr>${x.sell.slice(0, Rep.by === 'grp' ? 3 : 5).map(row).join('') || '<p class="dim">沒有明顯賣超</p>'}</div>`; };
+      return `<div><h4>${nm}<small>${D}</small></h4>${x.buy.slice(0, Rep.by === 'grp' ? 3 : 5).map(row).join('') || '<p class="dim">沒有明顯買超</p>'}<hr>${x.sell.slice(0, Rep.by === 'grp' ? 3 : 5).map(row).join('') || '<p class="dim">沒有明顯賣超</p>'}</div>`; };
     h += `<div class="rp-bar"><span>買賣最多的</span><span class="kl-seg">${[['grp', '族群'], ['stk', '個股']].map(([k, t]) => `<button type="button" class="range-btn${Rep.by === k ? ' active' : ''}" data-by="${k}">${t}</button>`).join('')}</span></div><div class="br2 rp-f">${col('f', '外資')}${col('t', '投信')}</div>`;
     if (['f', 't'].some(k => [...F[k].buy, ...F[k].sell].some(a => a[3]))) h += '<p class="rp-p s">標 ETF＝大半是 0050、0056 這類 ETF 在換股或申購贖回，不是投信自己的看法</p>';
     h += repCont(r.cont, sect);
   }
 
   // 強勢族群＋新聞
-  const grp = g => `<div class="rp-s rp-g" role="button" tabindex="0" data-grp="${g.k}"><div><span>${esc(g.n)}</span><small>${g.lead ? `主要是${esc(g.lead)}　` : ''}${g.up}／${g.cnt} 檔漲　5 日 ${g.p5 == null ? '—' : pctFmt(g.p5)}</small></div><div class="r">${pc(g.p)}<small>${g.a == null ? '' : `法人 ${repN(g.a)} 億`}</small></div></div>${g.news.map(n => news(n[0], n[1], n[2], n[3] ? '較早的新聞' : '')).join('')}`;
+  const grp = g => `<div class="rp-s rp-g" role="button" tabindex="0" data-grp="${g.k}"><div><span>${esc(g.n)}</span><small>${g.lead ? `主要是${esc(g.lead)}　` : ''}${g.up}／${g.cnt} 檔漲　5 日 ${g.p5 == null ? '—' : pctFmt(g.p5)}</small></div><div class="r">${pc(g.p)}<small>${g.a == null ? '' : `法人 ${repN(g.a)} 億`}</small></div></div>${g.news.slice(0, 1).map(n => news(n[0], n[1], n[2], n[3] ? '較早的新聞' : '')).join('')}`;
   const weak = !r.sec.up.length && r.sec.down.length > 0, U = weak ? r.sec.down : r.sec.up, none = U.length && !U.some(g => g.news.length);   // 全面下跌的日子沒有強勢族群 → 這裡改列弱勢
   h += sect(weak ? '弱勢族群和相關新聞' : '強勢族群和相關新聞', '點族群看成分股');
-  h += U.length ? `<div class="rp-l">${U.slice(0, 4).map(grp).join('')}${U.length > 4 ? fold('up', '其他強勢族群', U.slice(4).map(g => esc(g.n)).join('、'), U.slice(4).map(grp).join('')) : ''}</div>` : '<p class="rp-p">今天沒有族群明顯轉強（要六成以上成分股上漲才算）</p>';
-  if (weak) h += '<p class="rp-p s">今天沒有族群明顯轉強，所以改列跌最多的</p>';
+  h += U.length ? `<div class="rp-l">${U.slice(0, 4).map(grp).join('')}${U.length > 4 ? fold('up', '其他強勢族群', U.slice(4).map(g => esc(g.n)).join('、'), U.slice(4).map(grp).join('')) : ''}</div>` : `<p class="rp-p">${D}沒有族群明顯轉強（要六成以上成分股上漲才算）</p>`;
+  if (weak) h += `<p class="rp-p s">${D}沒有族群明顯轉強，所以改列跌最多的</p>`;
   if (none) h += `<p class="rp-p s">${r.newsOk === false ? '這次沒抓到新聞，下次更新會再試' : '這幾個族群目前沒有直接相關的新聞'}</p>`;
   else if (U.length) h += `<p class="rp-p s">新聞來自鉅亨網，不一定是${weak ? '下跌' : '上漲'}的原因${weak ? '' : '；當天沒有的放兩週內最近一則'}</p>`;
 
@@ -127,7 +127,7 @@ function repPaint() {
   if (r.sec.news.length) m += fold('news', '其他族群的新聞', `${r.sec.news.length} 則`, r.sec.news.map(n => news(n[2], n[3], n[4], n[1])).join(''));
   for (const L of r.lists) m += fold('l-' + L.k, L.t, `${L.it.length} 檔`, L.it.map(x => stock(x[0], x[1], esc(x[2]), x[3])).join(''));
   if (m) h += sect('更多') + `<div class="rp-l">${m}</div>`;
-  h += howTo('每個交易日 17:30、19:30、21:40 更新：法人約 19:30 公布，融資約 21:40。<br>法人金額＝買賣超張數 × 當天收盤價；三大法人那三列是交易所公布的金額（含 ETF），所以跟族群加起來不會一樣。<br>族群＝官方產業＋概念股；漲跌用成交值加權。強勢要六成以上成分股上漲、成交 15 億以上；大半是同一批股票的族群只列一個。<br>「可能繼續買賣」：近 5 天買賣超占成交值 2% 以上、是自己近半年的前 30%、5 天有 3 天同方向、外資投信同方向，而且拿掉最大的一天或一檔後方向不變；縮到 1% 以內就移出。「10 次約幾次」用官方產業算；近兩年多和概念股也另外算過，都比平常高才寫出來。<br>標 ETF 是用 0050、0056、00713、00919、00940 每天公布的持股估的，占投信買賣一半以上才標。<br>外資期貨＝大台＋小台÷4＋微台÷20 的淨部位，含避險，不代表看多看空。<br>市場冷熱是 5 項大盤指標跟自己歷史比（0 最冷、100 最熱）。<br>只整理公開資料，不是投資建議。', '這些數字怎麼來');
+  h += howTo('每個交易日 17:30、19:30、21:40 更新：法人約 19:30 公布，融資約 21:40。<br>法人金額＝買賣超張數 × 當天收盤價，5 天的是張數合計 × 最新收盤價，都是約略數字；三大法人那三列是交易所公布的金額（含 ETF），所以跟族群加起來不會一樣。<br>族群＝官方產業＋概念股；漲跌用成交值加權。強勢要六成以上成分股上漲、成交 15 億以上；大半是同一批股票的族群只列一個。<br>「可能繼續買賣」：近 5 天買賣超占成交值 2% 以上、是自己近半年的前 30%、5 天有 3 天同方向、外資投信同方向，而且拿掉最大的一天或一檔後方向不變；縮到 1% 以內就移出。「10 次約幾次」用官方產業算；近兩年多和概念股也另外算過，都比平常高才寫出來。<br>標 ETF 是用 0050、0056、00713、00919、00940 每天公布的持股估的，占投信買賣一半以上才標。<br>外資期貨＝大台＋小台÷4＋微台÷20 的淨部位，含避險，不代表看多看空。<br>市場冷熱是 5 項大盤指標跟自己歷史比（0 最冷、100 最熱）。<br>只整理公開資料，不是投資建議。', '這些數字怎麼來');
   box.innerHTML = h;
 }
 
@@ -146,11 +146,12 @@ const REP_CAT = { keepBuy: ['前 15 天買，近 5 天還在買', '買'], newBuy
 function repCont(c, sect) {
   let h = sect('法人可能繼續買賣的族群', '外資＋投信');
   if (!c) return h + '<p class="rp-p">這次沒算出來，下次更新會再算</p>';
-  if (!c.cats.length) return h + '<p class="rp-p">今天沒有族群符合：要外資、投信同方向，而且買賣夠大、夠連續才算</p>';
+  if (!c.cats.length) return h + '<p class="rp-p">沒有族群符合：要外資、投信同方向，而且買賣夠大、夠連續才算</p>';
   const s = c.st || {}, ten = v => Math.round(v / 10), hab = c.cats.filter(x => s[x.k] && s[x.k].hab), no = c.cats.filter(x => s[x.k] && !s[x.k].hab), ok = c.cats.filter(x => s[x.k] && s[x.k].ok);
-  const say = hab.map(x => `「${x.n}」的：10 次約 ${ten(s[x.k].c)} 次，之後 20 天還在${REP_CAT[x.k][1]}（平常約 ${ten(s[x.k].b)} 次）`);
-  if (no.length) say.push(`「${no.map(x => x.n).join('」「')}」的：近幾年跟平常差不多，列出來參考`);
-  h += `<div class="rp-say">${say.length ? `<p>法人買賣有慣性，${s.from} 年以來：</p>${say.map(x => `<p>${x}</p>`).join('')}` : ''}<p><b>${ok.length ? `股價只有「${ok.map(x => x.n).join('」「')}」的之後跟別的族群有明顯差別` : '但之後股價跟別的族群差不多，這不是推薦名單'}</b></p></div>`;
+  // 慣性用 10 個點畫：亮的＝10 次裡大約幾次（回測結果，平常的放下面對照）
+  const dots = v => `<i class="rp-10" role="img" aria-label="10 次約 ${ten(v)} 次">${Array.from({ length: 10 }, (_, i) => `<i${i < ten(v) ? ' class="on"' : ''}></i>`).join('')}</i>`;
+  h += `<div class="rp-say">${hab.length ? `<p>之後 20 天還同方向的次數（${s.from} 年以來）</p>${hab.map(x => `<div class="rp-t"><span>${x.n}</span>${dots(s[x.k].c)}<b>10 次約 ${ten(s[x.k].c)} 次</b></div><div class="rp-t z"><span>平常</span>${dots(s[x.k].b)}<b>約 ${ten(s[x.k].b)} 次</b></div>`).join('')}` : ''}${no.length ? `<p>「${no.map(x => x.n).join('」「')}」近幾年跟平常差不多，列出來參考</p>` : ''}
+    <p><b>${ok.length ? `股價只有「${ok.map(x => x.n).join('」「')}」的之後跟別的族群有明顯差別` : '但之後股價跟別的族群差不多，不是推薦名單'}</b></p></div>`;
   h += `<div class="rp-l rp-c"><div class="hd"><span>點族群看成分股</span><span>平均每天：前 15 天 → 近 5 天</span></div>${c.cats.map(x => `<h4>${x.n}<small>${REP_CAT[x.k][0]}</small></h4>${x.it.map(i => `<div class="rp-s" role="button" tabindex="0" data-grp="${i[0]}"><div><span>${mkEsc(i[1])}</span>${i[4] ? `<small>${i[4]}</small>` : ''}</div><b><i>${repN(i[2] / 15)}</i><s>→</s><span class="${signClass(i[3])}">${repN(i[3] / 5)} 億</span></b></div>`).join('')}`).join('')}</div>`;
   return h;
 }

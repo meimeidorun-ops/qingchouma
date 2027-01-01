@@ -49,7 +49,7 @@ function wltBox(r, n) {
   if (!r) return `<span class="wlt-box na">—</span>`;
   const t = WLT_TXT[r.lv];
   const tip = `${n}日 外資＋投信 ${r.sum > 0 ? '+' : ''}${numFmt(Math.round(r.sum))} 張${r.pct != null ? `（約均量 ${r.pct > 0 ? '+' : ''}${r.pct.toFixed(1)}%）` : ''}`;
-  return `<span class="wlt-box ${t[2]}" title="${tip}">${t[0]}<br>${t[1]}</span>`;
+  return `<span class="wlt-box ${t[2]}" title="${tip}" role="img" aria-label="${n}日${r.lv ? t[0] + t[1] : '差不多'}"><i></i></span>`;
 }
 
 async function wlPaintTrend() {
@@ -82,9 +82,9 @@ async function wlPaintTrend() {
 // 點表頭「1日 5日 20日」看口徑說明，順便說明清單上其他標籤
 document.addEventListener('click', ev => {
   if (!ev.target.closest('#wl-head-help')) return;
-  showModal(`<div class="modal-title">1日／5日／20日 小格子</div>
-    <p class="md-p">最近 1、5、20 個交易日，<b>外資＋投信</b>合起來買超還是賣超，跟這檔平常的成交量比。</p>
-    <div class="md-legend"><span class="wlt-box up big">大<br>買</span><span class="wlt-box up">小<br>買</span><span class="wlt-box mid">·</span><span class="wlt-box down">小<br>賣</span><span class="wlt-box down big">大<br>賣</span><span class="md-na">「·」差不多，「—」不判斷（ETF 等）</span></div>
+  showModal(`<div class="modal-title">1日／5日／20日 長條</div>
+    <p class="md-p">最近 1、5、20 個交易日，<b>外資＋投信</b>合起來買超還是賣超，跟這檔平常的成交量比。往上紅＝買，往下綠＝賣，越長越多；「—」＝不判斷（ETF 等）。</p>
+    <div class="md-legend"><span><b class="wlt-box up big"><i></i></b>大買</span><span><b class="wlt-box up"><i></i></b>小買</span><span><b class="wlt-box mid"><i></i></b>差不多</span><span><b class="wlt-box down"><i></i></b>小賣</span><span><b class="wlt-box down big"><i></i></b>大賣</span></div>
     <div class="sh-g">其他標籤</div>
     <div class="wl-lgd">
       <b class="gold">77</b><span>評分，0～100。成交值前 350 大裡的排名，不是推薦</span>
@@ -95,7 +95,7 @@ document.addEventListener('click', ev => {
       <i class="wl-pinbar"></i><span>左邊有金線＝釘選，永遠在最上面</span>
       <span class="wl-live warn">量增</span><span>盤中成交值是平常的 2.5 倍以上</span>
     </div>
-    <details class="md-more"><summary>小格子怎麼算的</summary>
+    <details class="md-more"><summary>長條怎麼算的</summary>
       <p class="md-p">買賣超張數 ÷（近 20 日平均成交量 × 天數）：<br>1日：8% 以上小買、25% 以上大買<br>5日：4% 以上小買、12% 以上大買<br>20日：3% 以上小買、10% 以上大買<br>賣的方向相同；合計不到 30 張算中立。</p>
       <p class="md-p">不含自營商（多是避險）。ETF、DR 不判斷，顯示「—」。投信調整 ETF 成分股時，可能出現假的大買或大賣。</p></details>
     <p class="hint">收盤後的資料，晚上更新，盤中不會變。只描述籌碼，不是買賣建議。</p>

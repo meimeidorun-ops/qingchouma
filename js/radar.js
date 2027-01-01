@@ -114,7 +114,7 @@ function radarOpenStock(id, name) {
   if (/^IX/.test(id)) { openIndex('tse'); Radar.fromIx = true; return; }  // 臺股指數權證：沒有個股頁，看大盤；返回要回雷達
   Radar.fromRadar = true;
   branchMode = 'warrant';
-  localStorage.setItem('branch_mode', 'warrant');
+  lsSet('branch_mode', 'warrant');
   paintBranchMode();
   branchPeriod = { 1: 1, 5: 2, 10: 3, 20: 4 }[Radar.n] || 2;  // 個股頁期間跟雷達一致
   $$('#branch-range .range-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.period) === branchPeriod));
@@ -144,26 +144,26 @@ $('#btn-back').addEventListener('click', async e => {
 }, true);
 $$('#rd-range .range-btn').forEach(b => b.addEventListener('click', () => {
   Radar.n = Number(b.dataset.n);
-  localStorage.setItem('rd_n', Radar.n);
+  lsSet('rd_n', Radar.n);
   openRadar();
 }));
 $('#rd-steady').addEventListener('click', () => {
   Radar.steadyOnly = !Radar.steadyOnly;
-  localStorage.setItem('rd_steady', Radar.steadyOnly ? '1' : '0');
+  lsSet('rd_steady', Radar.steadyOnly ? '1' : '0');
   openRadar();
 });
 $('#rd-noflip').addEventListener('click', () => {
   Radar.noFlip = !Radar.noFlip;
-  localStorage.setItem('rd_noflip', Radar.noFlip ? '1' : '0');
+  lsSet('rd_noflip', Radar.noFlip ? '1' : '0');
   openRadar();
 });
 $('#rd-turn').addEventListener('click', () => {
   Radar.turnOnly = !Radar.turnOnly;
-  localStorage.setItem('rd_turn', Radar.turnOnly ? '1' : '0');
+  lsSet('rd_turn', Radar.turnOnly ? '1' : '0');
   openRadar();
 });
 $('#rd-nohq').addEventListener('click', () => {
   Radar.noHq = !Radar.noHq;
-  localStorage.setItem('rd_nohq', Radar.noHq ? '1' : '0');
+  lsSet('rd_nohq', Radar.noHq ? '1' : '0');
   openRadar();
 });

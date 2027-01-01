@@ -82,12 +82,11 @@ async function divPaintFill(stock, D, tk) {
   const done = st.filter(x => x.days != null);
   const med = done.length ? (() => { const s = done.map(x => x.days).sort((a, b) => a - b); return s[Math.floor((s.length - 1) / 2)]; })() : null;
   if (sum()) sum().innerHTML = `最近 ${st.length} 次除息，<b>${done.length}</b> 次填息${done.length ? `，通常要 <b>${med}</b> 個交易日` : ''}`;
-  box.innerHTML = `<div class="section-label">填息紀錄 <small>最近 ${st.length} 次</small></div>
+  box.innerHTML = `<div class="section-label"><span>填息紀錄${infoBtn('填息', `填息＝除息後，收盤價回到除息前一天的收盤價。天數是交易日，只算過去發生的，不代表下次也會這樣。${D.ev.length ? '股票分割、減資、大量配股過的，已用換算後的股價比。' : ''}`)}</span> <small>最近 ${st.length} 次</small></div>
     <div class="table-wrap"><table class="data-table compact"><thead><tr><th>除權息日</th><th>現金</th><th>除息前收盤</th><th>幾天填息</th></tr></thead><tbody>
       ${st.map(x => `<tr><td>${x.exDate.slice(2).replace(/-/g, '/')}</td><td>${x.cash ? +x.cash.toFixed(3) : '—'}${x.stock ? `<span class="dim">＋股${+x.stock.toFixed(2)}</span>` : ''}</td><td>${pxFmt(x.pre)}</td>
         <td>${x.days == null ? `<span class="dim">還沒（差 ${x.gap.toFixed(1)}%）</span>` : x.days === 1 ? '當天' : `${x.days} 天<span class="dim"> ${(x.fillDate.slice(0, 4) === x.exDate.slice(0, 4) ? x.fillDate.slice(5) : x.fillDate.slice(2)).replace(/-/g, '/')}</span>`}</td></tr>`).join('')}
-    </tbody></table></div>
-    ${howTo(`填息＝除息後，收盤價回到除息前一天的收盤價。天數是交易日，只算過去發生的，不代表下次也會這樣。${D.ev.length ? '股票分割、減資、大量配股過的，已用換算後的股價比。' : ''}`)}`;
+    </tbody></table></div>`;
 }
 
 // 答案：近一年配多少、殖利率；連續幾年、填息紀錄
@@ -113,7 +112,11 @@ async function loadDivTab() {
     return;
   }
   if (!tabLive('div', tk, stock)) return;
-  if (!D.list.length) { $('#div-ans').innerHTML = ''; $('#div-tab').innerHTML = `<div class="error-msg plain">近 8 年沒有配過股利</div>`; divPaintNext(stock, D.list, tk); return; }
+  if (!D.list.length) {
+    // 剛上市、換代號（例：中光電 5371 → 3718）的查不到舊紀錄，不能寫成「沒配過」
+    const f = /^00/.test(stock.stock_id) ? null : await mkShard(stock.stock_id).catch(() => null), young = !f || (f.q || []).length < 8;
+    if (!tabLive('div', tk, stock)) return;
+    $('#div-ans').innerHTML = ''; $('#div-tab').innerHTML = `<div class="error-msg plain">${young ? '這個代號還沒有配息紀錄' : '近 8 年沒有配過股利'}</div>`; divPaintNext(stock, D.list, tk); return; }
   const S = divSummary(D);
   divPaintTable(D, S);
   divPaintAns(D, S, hdrPx.id === stock.stock_id ? hdrPx.v : NaN);

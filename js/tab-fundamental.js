@@ -117,15 +117,14 @@ function divPaintTable(D, S) {
   // 2026-12-31（v154）：先看長條；中間沒配的年份也留一格（灰色短線），不會看起來像連續
   const y1 = Number(S.ys[0]), y0 = Math.max(Number(S.ys[S.ys.length - 1]), y1 - 7), Y = []; for (let y = y0; y <= y1; y++) Y.push(y);
   const cur = new Date().getFullYear(), bars = S.ys.length > 1 ? `<div class="vz-card div-b">${vzBars(Y.map(y => { const v = S.byYear.get(String(y)); return { v: v ? v.cash : 0, k: `'${String(y).slice(2)}`, on: y === y1 }; }), { fmt: v => numFmt(v, v >= 10 ? 1 : 2) })}</div>` : '';
-  $('#div-tab').innerHTML = `<div class="section-label">歷年現金股利 <small>元${y1 === cur ? `・${cur} 年到今天為止` : ''}</small></div>${bars}${bars ? '<details class="ix-more"><summary>看表格</summary>' : ''}
+  $('#div-tab').innerHTML = `<div class="section-label"><span>歷年現金股利${infoBtn('股利怎麼算', `現金殖利率＝近一年已經除息的現金股利 ÷ 現在的股價。總覽的殖利率是證交所公布的，用最近一個會計年度算，所以會有一點不一樣。股票股利 1 元＝每 1,000 股配 100 股。${D.fromMk ? '<br>FinMind 暫時連不上，這次用電腦每天整理的除權息紀錄；同一天配現金和股票的，兩個合在一起算。' : ''}`)}</span> <small>元${y1 === cur ? `・${cur} 年到今天為止` : ''}</small></div>${bars}${bars ? '<details class="ix-more"><summary>看表格</summary>' : ''}
     <div class="table-wrap"><table class="data-table compact"><thead><tr><th>年度</th><th>現金股利</th><th>股票股利</th><th>配幾次</th></tr></thead><tbody>
       ${years.map(y => { const v = S.byYear.get(y); return `<tr><td>${y}</td><td>${numFmt(v.cash, 2)}</td><td>${v.stock ? numFmt(v.stock, 2) : '—'}</td><td>${v.n}</td></tr>`; }).join('')}
     </tbody></table></div>${bars ? '</details>' : ''}
     ${S.conv ? '<p class="hint pad">股票後來變多或變少過（分割、大量配股、減資），以前的現金股利已換算成現在的一股。</p>' : ''}
     <details class="mh-more"><summary>每一次的明細${S.conv ? '（當時公布的金額）' : ''}</summary><div class="table-wrap"><table class="data-table compact"><thead><tr><th>期別</th><th>除息日</th><th>現金</th><th>股票</th><th>發放日</th></tr></thead><tbody>
       ${D.list.slice(0, 24).map(r => `<tr><td>${r.period}</td><td>${ds(r.exDate)}${r.exDate > today ? '<span class="dim">（還沒到）</span>' : ''}</td><td>${r.cash ? numFmt(r.cash, 3) : '—'}</td><td>${r.stock ? numFmt(r.stock, 2) : '—'}</td><td>${ds(r.payDate)}</td></tr>`).join('')}
-    </tbody></table></div></details>
-    ${howTo(`現金殖利率＝近一年已經除息的現金股利 ÷ 現在的股價。「即時」頁的殖利率是證交所公布的，用最近一個會計年度算，所以會有一點不一樣。股票股利 1 元＝每 1,000 股配 100 股。${D.fromMk ? '<br>FinMind 暫時連不上，這次用電腦每天整理的除權息紀錄；同一天配現金和股票的，兩個合在一起算。' : ''}`)}`;
+    </tbody></table></div></details>`;
 }
 
 async function loadProfit() {
@@ -200,7 +199,7 @@ async function loadProfit() {
       </tr>`;
     }).join('');
     const qa = shard && shard.qa, note = $('#profit-note');
-    if (note) { note.hidden = !(qa && dates.some(d => d < qa)); note.textContent = qa ? `${qLab(qa)} 以前的 EPS 已換算成現在的股數（配股、股票分割或減資過），會跟當時公布的數字不一樣。` : ''; }
+    if (note) { note.hidden = !(qa && dates.some(d => d < qa)); note.textContent = qa ? `${dates[dates.length - 1] < qa ? '表上' : `${qLab(qa)} 以前`}的 EPS 已換算成現在的股數（配股、股票分割或減資過），會跟當時公布的數字不一樣。` : ''; }
   } catch (e) {
     if (!tabLive('profit', tk, stock)) return;
     $('#prof-ans').innerHTML = '';

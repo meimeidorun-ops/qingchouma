@@ -254,7 +254,7 @@ async function heatFill(ids) {
     }
   } finally { HF.busy = false; }
   if (fails) { HF.bad++; HF.until = Date.now() + (fails >= 3 ? Math.min(3e5, 6e4 * 2 ** (HF.bad - 1)) : 15e3); } else HF.bad = 0;
-  if (got && (never.length || !open) && heatHere()) openRank({ soft: true });   // 平常輪流更新的等下一次 20 秒再畫，不要一輪接一輪
+  if (((got && (never.length || !open)) || (fails && never.length)) && heatHere()) openRank({ soft: true });   // 平常輪流更新的等下一次 20 秒再畫，不要一輪接一輪
 }
 
 // 漲停／跌停：從漲跌 % 推回參考價、對到檔位，再照規定算漲跌停價，收盤（或現價）剛好等於才算。用 1/100 元的整數算

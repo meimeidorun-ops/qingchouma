@@ -18,7 +18,7 @@ async function paintChipSummary(stock, keep) {
   if (I) {
     const R = ['外資', '投信', '自營'].map((nm, k) => [nm, rkInstRow(inst, id, k)]), v = R.map(([, a]) => sum(a, n0)), mx = Math.max(...v.map(x => Math.abs(x || 0)), 1), tot = v.reduce((a, x) => a + (x || 0), 0);
     instHtml = `<div class="vz-card" data-go="inst"><div class="cs-h"><span>法人 <b class="${signClass(tot)}">${tot > 0 ? '+' : ''}${numFmt(tot)}</b> 張</span><small>到 ${mdTxt(inst.days[inst.days.length - 1])}</small></div>
-      <div class="w3">${R.map(([nm, a], k) => { const r = run(a); return `<p><span>${nm}</span>${vzDiv(v[k], mx)}<b class="${signClass(v[k])}">${v[k] == null ? '—' : (v[k] > 0 ? '+' : '') + numFmt(v[k])}</b><em>${Math.abs(r) >= 2 ? `連${r > 0 ? '買' : '賣'} ${Math.abs(r)}` : ''}</em></p>`; }).join('')}</div></div>`;
+      <div class="w3">${R.map(([nm, a], k) => { const r = run(a); return `<p><span>${nm}</span>${vzDiv(v[k], mx)}<b class="${signClass(v[k])}">${v[k] == null ? '—' : (v[k] > 0 ? '+' : '') + numFmt(v[k])}</b><em>${Math.abs(r) >= 2 ? `連${r > 0 ? '買' : '賣'} ${Math.abs(r)}${Math.abs(r) >= a.length ? '+' : ''}` : ''}</em></p>`; }).join('')}</div></div>`;
   }
   const pills = [];
   const M = mg && mg.s[id];

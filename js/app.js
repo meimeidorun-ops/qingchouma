@@ -106,9 +106,11 @@ let loadedTabs = { rt: false, kline: false, inst: false, margin: false, branch: 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
+const nfMemo = {};   // 數字格式物件重複用（每次重建很慢，一張 K 線會用到上千次）
+const nfmt = d => nfMemo[d] || (nfMemo[d] = new Intl.NumberFormat('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d }));
 function numFmt(n, digits = 0) {
   if (n == null || isNaN(n)) return '—';
-  return Number(n).toLocaleString('zh-TW', { maximumFractionDigits: digits, minimumFractionDigits: digits });
+  return nfmt(digits).format(Number(n));
 }
 function pctFmt(n, digits = 2) {
   if (n == null || isNaN(n)) return '—';
@@ -141,7 +143,7 @@ function signClass(n) {
 
 // ---- Watchlist (localStorage) ----
 function getWatchlist() {
-  try { return JSON.parse(localStorage.getItem('watchlist') || '[]'); } catch (e) { return []; }
+  try { const l = JSON.parse(localStorage.getItem('watchlist') || '[]'); return Array.isArray(l) ? l.filter(s => s && s.stock_id) : []; } catch (e) { return []; }
 }
 function setWatchlist(list) {
   const v = JSON.stringify(list);
@@ -161,7 +163,7 @@ let groups = null; // [{ id, name, ids: [stock_id] }]
 let activeGroupId = localStorage.getItem('active_group');
 
 function loadGroupsLocal() {
-  try { return JSON.parse(localStorage.getItem('groups') || 'null'); } catch (e) { return null; }
+  try { const g = JSON.parse(localStorage.getItem('groups') || 'null'), ok = Array.isArray(g) ? g.filter(x => x && x.id && Array.isArray(x.ids)) : []; return ok.length ? ok : null; } catch (e) { return null; }
 }
 
 function normalizeGroups() {
@@ -739,16 +741,21 @@ async function openStock(stock, opts = {}) {
   $('#dq-change').className = 'dq-change';
   refreshStar();
 
-  // reset to first tab (即時)
-  $$('.tab-btn').forEach((b, i) => b.classList.toggle('active', i === 0));
-  $$('.tab-pane').forEach((p, i) => p.classList.toggle('active', i === 0));
-  loadedTabs = { rt: false, kline: false, inst: false, margin: false, branch: false, revenue: false, profit: false, div: false, holders: false, etf: false, news: false };
+  loadedTabs = { ov: false, forum: false, gift: false, rt: false, kline: false, inst: false, margin: false, branch: false, revenue: false, profit: false, div: false, holders: false, etf: false, news: false };
   // ETF：顯示「ETF」頁籤（折溢價、規模、申購贖回），藏起營收／獲利（ETF 沒有）
   const etfStock = /^00/.test(stock.stock_id);
   $$('.tab-btn[data-tab="etf"]').forEach(b => { b.hidden = !etfStock; });
   // 股利頁籤：ETF 也顯示（12/04 許願池：下次除息、填息、歷年配息），ETF 頁籤底部只留入口
   $$('.tab-btn[data-tab="revenue"], .tab-btn[data-tab="profit"]').forEach(b => { b.hidden = etfStock; });
   $$('.tab-btn[data-tab="div"]').forEach(b => { b.hidden = false; });
+  // 2027-01-01（v156）：第一頁＝「總覽」；ETF 沒有總覽和紀念品，第一頁是「即時」
+  $$('.tab-btn[data-tab="ov"], .tab-btn[data-tab="gift"]').forEach(b => { b.hidden = etfStock; });
+  // 換股票時要停在原本的頁籤（這一檔有這個頁籤才行，例如 ETF 沒有「獲利」）
+  if (opts.keepTab) wantTab = opts.keepTab;
+  const kb = opts.keepTab && document.querySelector(`.tab-btn[data-tab="${opts.keepTab}"]`);
+  const tab0 = kb && !kb.hidden ? opts.keepTab : etfStock ? 'rt' : 'ov';
+  $$('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab0));
+  $$('.tab-pane').forEach(p => p.classList.toggle('active', p.id === `pane-${tab0}`));
   rtHandle = null;
 
   stopRtTimer();
@@ -770,14 +777,9 @@ async function openStock(stock, opts = {}) {
   }, 15000);
 
   paintDetailScore(stock);
-  // 換股票時要停在原本的頁籤（這一檔有這個頁籤才行，例如 ETF 沒有「獲利」）
-  const keep = opts.keepTab && opts.keepTab !== 'rt' ? document.querySelector(`.tab-btn[data-tab="${opts.keepTab}"]`) : null;
-  if (opts.keepTab) wantTab = opts.keepTab === 'rt' ? '' : opts.keepTab;
-  if (keep && !keep.hidden) {
-    $$('.tab-btn').forEach(b => b.classList.toggle('active', b === keep));
-    $$('.tab-pane').forEach(p => p.classList.toggle('active', p.id === `pane-${opts.keepTab}`));
-    loadedTabs[opts.keepTab] = true;
-    scrollTabIntoView(keep);
+  scrollTabIntoView($('.tab-btn.active'));
+  if (tab0 !== 'rt') {
+    loadedTabs[tab0] = true;
     // 右上角股價（即時頁沒開，所以單獨抓）；抓不到就用全市場收盤檔
     refreshHeaderQuote().then(async () => {
       if ($('#dq-price').textContent !== '—' || typeof Mk === 'undefined') return;
@@ -789,11 +791,10 @@ async function openStock(stock, opts = {}) {
         }
       } catch (e) {}
     });
-    TAB_LOADERS[opts.keepTab]();
+    TAB_LOADERS[tab0]();
     prefetchStock(stock);
     return;
   }
-  scrollTabIntoView($('.tab-btn.active'));
   await loadRealtime();
   loadedTabs.rt = true;
   prefetchStock(stock);
@@ -869,7 +870,7 @@ function prefetchStock(stock) {
 const TAB_LOADERS = {
   rt: () => loadRealtime(true), kline: () => loadKline(), inst: () => loadInstitutional(), margin: () => loadMargin(),
   branch: () => loadBranch(), revenue: () => loadRevenue(), profit: () => loadProfit(), div: () => loadDivTab(), holders: () => loadHolders(),
-  etf: () => loadEtf(), news: () => loadNews(),
+  etf: () => loadEtf(), news: () => loadNews(), ov: () => loadOverview(), forum: () => loadForum(), gift: () => loadGift(),
 };
 
 // ---- Search ----
@@ -888,9 +889,15 @@ async function loadStockIndex() {
   }
 }
 
+// 搜尋比對：臺＝台、全形＝半形、不管空白和大小寫（2027-01-01：原本打「台企銀」「２３３０」找不到）
+const txtMemo = new WeakMap(), TXT_ALIAS = { 台灣企銀: '台企銀', 中國信託: '中信金', 台灣積體電路: '台積電' };
+const txtKey = s => String(s || '').normalize('NFKC').replace(/臺/g, '台').replace(/\s+/g, '').toLowerCase();
+const stockKey = s => { let k = txtMemo.get(s); if (!k) txtMemo.set(s, k = [txtKey(s.stock_id), txtKey(s.stock_name)]); return k; };
+const txtQuery = s => { const k = txtKey(s); return TXT_ALIAS[k] || k; };
+
 function renderSearchResults(query) {
   const box = $('#search-results');
-  const q = query.trim().toLowerCase();
+  const q = txtQuery(query);
   if (!q) {
     box.classList.remove('active');
     box.innerHTML = '';
@@ -898,12 +905,12 @@ function renderSearchResults(query) {
   }
   box.classList.add('active');
   // 2026-12-24：代號／名稱完全符合的排最前面，再來是開頭符合（原本照代號排，打「台積」會先看到一串不相干的）
-  const rank = s => { const id = s.stock_id.toLowerCase(), nm = (s.stock_name || '').toLowerCase(); return id === q || nm === q || id.replace(/^0+/, '') === q ? 0 : id.startsWith(q) || nm.startsWith(q) ? 1 : 2; };
+  const rank = s => { const [id, nm] = stockKey(s); return id === q || nm === q || id.replace(/^0+/, '') === q ? 0 : id.startsWith(q) || nm.startsWith(q) ? 1 : 2; };
   // 2026-12-25：同一級裡成交值大的排前面（原本打「台」，台積電不在第一頁）
   const day = typeof Mk !== 'undefined' && Mk.cache.day && Mk.cache.day.data._map;
   const big = s => { const d = day && day.get(s.stock_id); return (d && (d.money20 || d.money)) || 0; };
   const results = stockIndex.filter(s =>
-    s.stock_id.toLowerCase().includes(q) || (s.stock_name || '').toLowerCase().includes(q)
+    stockKey(s).some(k => k.includes(q))
   ).map((s, i) => [rank(s), big(s), i, s]).sort((x, y) => x[0] - y[0] || y[1] - x[1] || x[2] - y[2]).slice(0, 40).map(x => x[3]);
   const here = activeGroup(), inHere = id => here.ids.includes(id);
   const where = id => groups.filter(g => g !== here && g.ids.includes(id)).map(g => g.name).join('、');
@@ -1328,7 +1335,7 @@ function wlPaintQuote(id, price, change, pct, live, date, ex) {
   if (old) { c.className = 'wl-change flat'; c.textContent = `${String(date).slice(-4, -2)}/${String(date).slice(-2)} 收盤`; return false; }
   if (ex) { c.className = 'wl-change flat'; c.textContent = '今天除權'; return false; }  // 配股比率還沒公布，漲跌算不準就不寫
   c.className = `wl-change ${signClass(d)}`;
-  c.innerHTML = `<span>${s}${wlFmt(d, big)}</span><b>${s}${r.toFixed(Math.abs(r) >= 10 ? 1 : 2)}%</b>`;
+  c.innerHTML = `<b>${s}${r.toFixed(Math.abs(r) >= 10 ? 1 : 2)}%</b>`;
   return live && was != null && Math.abs(price / was - 1) >= 0.0015 ? [el, price > was] : false;
 }
 function wlFlash(hits) {
@@ -1951,6 +1958,12 @@ function pruneStorage() {
     const keep = fm.filter(x => x[1] !== -1).sort((a, b) => b[1] - a[1]);
     // 還原權息用的除權息／減資小檔（每份約 0～5KB）另外算，留 80 份，不擠掉法人、財報的 40 份
     const adjK = x => /DividendResult|CapitalReduction|SplitPrice/.test(x[0]);
+    // 後端暫存 bk_：留最近用的，加起來最多約 150 萬字（2027-01-01：原本從不清，看過約 100 檔就把手機給的空間塞滿）；3 天前的也清
+    const bk = Object.keys(localStorage).filter(k => k.startsWith('bk_')).map(k => { const v = localStorage.getItem(k) || ''; let t = 0; const m = /^\{"t":(\d+)/.exec(v); if (m) t = +m[1]; return [k, t, v.length]; }).sort((a, b) => b[1] - a[1]);
+    let size = 0;
+    bk.forEach(([k, t, n]) => { size += n; if (size > 15e5 || Date.now() - t > 3 * 86400e3) localStorage.removeItem(k); });
+    const fix = 'mkfix_' + twToday();
+    Object.keys(localStorage).filter(k => k.startsWith('mkfix_') && k !== fix).forEach(k => localStorage.removeItem(k));
     keep.filter(x => !adjK(x)).slice(40).concat(keep.filter(adjK).slice(80)).forEach(([k]) => localStorage.removeItem(k));
   } catch (e) { console.warn('pruneStorage', e); }
 }
@@ -1960,7 +1973,7 @@ document.addEventListener('DOMContentLoaded', () => {
   pruneStorage();
   ensureStockIndex();
   // 訪客第一次用新版：清掉這台以前存的擁有者清單（之前清單是公開讀的）。擁有者填密碼後會從後端重新同步。
-  if (!isOwner() && !localStorage.getItem('guest_v1')) { wipeOwnerLocal(); localStorage.setItem('guest_v1', '1'); }
+  if (!isOwner() && !localStorage.getItem('guest_v1')) { wipeOwnerLocal(); lsSet('guest_v1', '1'); }
   groups = loadGroupsLocal();
   groupsHadLocal = !!groups;
   normalizeGroups();
@@ -1969,8 +1982,11 @@ document.addEventListener('DOMContentLoaded', () => {
   if (isOwner()) syncNow();
 
   // 報價即時性：盤中首頁每 20 秒更新；手機從背景切回來（或過了一段時間再打開）立刻更新。
+  let wasOpen = twMarketOpen();
   setInterval(() => {
-    if (!document.hidden && homeActive() && twMarketOpen()) refreshWatchlistQuotes();
+    const o = twMarketOpen();
+    if (!document.hidden && homeActive() && (o || wasOpen)) refreshWatchlistQuotes();   // 剛收盤那一次也要更新，不然一直寫「盤中」
+    wasOpen = o;
   }, 20000);
   // 2026-10-08：每次回到 App（切回前景、從主畫面重開、視窗取得焦點）都立刻抓最新報價（不看離開多久）；
   // 幾個事件常會連續觸發，1.5 秒內只做一次。
@@ -2038,7 +2054,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $$('.tab-btn').forEach(btn => {
     btn.addEventListener('click', e => {
       if (e.isTrusted) dropJump();
-      wantTab = btn.dataset.tab === 'rt' ? '' : btn.dataset.tab;
+      wantTab = btn.dataset.tab;
       $$('.tab-btn').forEach(b => b.classList.remove('active'));
       $$('.tab-pane').forEach(p => p.classList.remove('active'));
       btn.classList.add('active');
@@ -2083,10 +2099,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const key = { inst: 'showInst', bband: 'showBBand', margin: 'showMargin', hold: 'showHolding', ma: 'showMaExtra', main: 'showMain', pat: 'showPat' }[btn.dataset.layer];
       klineOpts[key] = !klineOpts[key];
       btn.classList.toggle('active', klineOpts[key]);
-      if (key === 'showMain') localStorage.setItem('kl_main', klineOpts[key] ? '1' : '0');
-      if (key === 'showPat') localStorage.setItem('kl_pat', klineOpts[key] ? '1' : '0');
-      if (key === 'showMargin') localStorage.setItem('kl_margin', klineOpts[key] ? '1' : '0');
-      if (key === 'showHolding') localStorage.setItem('kl_hold', klineOpts[key] ? '1' : '0');
+      if (key === 'showMain') lsSet('kl_main', klineOpts[key] ? '1' : '0');
+      if (key === 'showPat') lsSet('kl_pat', klineOpts[key] ? '1' : '0');
+      if (key === 'showMargin') lsSet('kl_margin', klineOpts[key] ? '1' : '0');
+      if (key === 'showHolding') lsSet('kl_hold', klineOpts[key] ? '1' : '0');
       redrawKline(true);  // 保留縮放和位置（原本按一下就跳回最右邊）
       if ((key === 'showMargin' || key === 'showHolding' || key === 'showMain' || key === 'showPat') && klineOpts[key] && currentStock && klineInterval === '1d') klineLoadLayers(currentStock, null);
     });
@@ -2179,7 +2195,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $('#token-input').value = localStorage.getItem('finmind_token') || '';
     $('#backend-token-input').value = localStorage.getItem('backend_token') || '';
     $('#token-status').textContent = '';
-    $('#settings-panel').classList.add('active');
+    $('#import-status').textContent = ''; $('#settings-panel').classList.add('active');
   });
   $('#btn-settings-close').addEventListener('click', () => {
     $('#settings-panel').classList.remove('active');
@@ -2271,7 +2287,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   $('#btn-import').addEventListener('click', async () => {
     const raw = $('#import-input').value;
-    if (!raw.trim()) return;
+    if (!raw.trim()) { $('#import-status').textContent = '先貼上股票代號'; return; }
     $('#import-status').textContent = '匯入中…';
     try {
       const result = await importWatchlist(raw);

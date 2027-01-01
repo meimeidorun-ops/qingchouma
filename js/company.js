@@ -200,12 +200,12 @@ function coNums(id, { f, V, I, D, day }) {
       if (E.e4 != null ? E.e4 < 0 : pe == null && (E.lq < 0 || E.n4 < 0)) Object.assign(c, { v: '—', s: '虧錢，沒有本益比' });
       else if (pe == null) Object.assign(c, { v: '—', s: '獲利太少，算不出來' });
       else if (pe > 300) Object.assign(c, { v: '300+', u: '倍', s: '獲利太少，沒有參考性' });
-      else Object.assign(c, { v: pe, u: '倍', s: kind === 'once' ? '有一次性收入，僅參考' : kind && kind !== 'half' ? '含業外，參考就好' : CO_CYC.has(tk) && pe < 15 ? '循環股，低不代表便宜' : im && E.e4 > 0 && !E.odd && Math.abs(E.e4 / im - 1) > 0.25 ? '交易所用最新股數算' : mid(0) || '股價÷近四季 EPS' });
+      else Object.assign(c, { v: pe, u: '倍', s: kind === 'once' ? '有一次性收入，僅參考' : kind && kind !== 'half' ? '含業外，參考就好' : CO_CYC.has(tk) && pe < 15 ? '循環股，低不代表便宜' : im && E.e4 > 0 && !E.odd && Math.abs(E.e4 / im - 1) > 0.1 ? '交易所用最新股數算' : mid(0) || '股價÷近四季 EPS' });
       cells.push(c);
     }
     if (asset) {
       cells.push({ k: '股價淨值比', v: val[2] != null ? val[2] : '—', u: val[2] != null ? '倍' : '', s: mid(2) || '股價÷每股淨值', tab: 'profit' });
-      cells.push(!(val[1] > 0) ? { k: '現金殖利率', v: '—', s: '近一年度沒有配現金', tab: 'div' } : val[10] ? { k: '殖利率', v: val[1], u: '%', s: '含股票股利', tab: 'div' } : { k: '現金殖利率', v: val[1], u: '%', s: '近一年度的現金股利', tab: 'div' });
+      cells.push(!(val[1] > 0) ? { k: '現金殖利率', v: '—', s: '近一年度沒有配現金', tab: 'div' } : val[10] ? { k: '殖利率', v: val[1], u: '%', s: '含配股（照面額算）', tab: 'div' } : { k: '現金殖利率', v: val[1], u: '%', s: '交易所算的，最近年度', tab: 'div' });
     }
   }
   const t = coVerdict(E, o, kind, tk);
@@ -398,7 +398,7 @@ function coPeer(stock) {
   document.addEventListener('touchstart', () => { stop = true; }, { once: true, passive: true });
   const go = () => {
     if (stop || n++ > 30 || !$('#pane-revenue').classList.contains('active') || currentStock !== stock) return;
-    const el = $('#peer-box .peer-sum') || $('#peer-box .table-wrap');
+    const el = $('#peer-box .pb') || $('#peer-box .peer-sum') || $('#peer-box .table-wrap');
     if (el) { el.scrollIntoView({ block: 'start' }); if (++hit >= 3) return; }
     setTimeout(go, el ? 350 : 150);
   };

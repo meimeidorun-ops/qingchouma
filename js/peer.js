@@ -27,7 +27,7 @@ function peYears(ser) { const i = ser.findIndex(x => x != null); return i < 0 ? 
 async function paintPeers(stock) {
   const box = $('#peer-box');
   if (!box) return;
-  box.innerHTML = '';
+  box.innerHTML = ''; $('#pe-cmp').innerHTML = '';
   if (/^00/.test(stock.stock_id)) return;
   try {
     const [I, V, S, day, G] = await Promise.all([Mk.load('ind'), Mk.load('val').catch(() => null), Mk.load('scores').catch(() => null), Mk.dayMap(), Mk.load('pe_grp').catch(() => null)]);
@@ -75,17 +75,16 @@ async function paintPeers(stock) {
     const chips = opts.length > 1 ? `<div class="two-seg"><div class="range-bar kl-seg peer-grp">${opts.map(k => `<button class="range-btn ${k === grp ? 'active' : ''}" data-grp="${k}">${mkEsc((G && G.names[k]) || I.names[k] || k)}</button>`).join('')}</div></div>` : '';
     box.innerHTML = `<div class="section-label">同業比較 <small>${mkEsc(gname)} ${ids.length} 檔${ids.length > pick.length ? `，列成交值前 ${pick.length}` : ''}</small></div>
       ${chips}
-      <div id="pe-cmp"></div>
       ${cmp.length ? `<div class="peer-sum">${cmp.map(x => `<div>${x}</div>`).join('')}</div>` : ''}
-      <div class="table-wrap"><table class="data-table compact peer-tbl"><thead><tr><th>股票</th><th>漲跌</th><th>本益比</th>${hasF ? '<th>預估</th>' : ''}<th>殖利率</th><th>營收年增</th><th>評分</th><th>近20日</th></tr></thead><tbody>
+      ${peerBars(rows, sid)}
+      <details class="ix-more"><summary>看完整表格</summary><div class="table-wrap"><table class="data-table compact peer-tbl"><thead><tr><th>股票</th><th>漲跌</th><th>本益比</th>${hasF ? '<th>預估</th>' : ''}<th>殖利率</th><th>營收年增</th><th>評分</th><th>近20日</th></tr></thead><tbody>
       ${rows.map(r => `<tr data-id="${r.id}" class="${r.id === sid ? 'me' : ''}"><td><b>${mkEsc(r.name)}</b><br><span class="dim">${r.id}</span></td>
         <td class="${signClass(r.pct)}">${r.pct == null ? '—' : pctFmt(r.pct)}</td>
-        <td>${r.pe ?? '<span class="dim">虧損</span>'}</td>${hasF ? `<td>${r.fpe ?? '—'}</td>` : ''}<td>${r.yld == null ? '—' : r.yld + '%'}</td><td class="${signClass(r.yoy)}">${sg(r.yoy)}</td><td>${r.score ?? '—'}</td><td class="${signClass(r.pct20)}">${sg(r.pct20)}</td></tr>`).join('')}
-      </tbody></table></div>
-      <p class="hint pad">點一列看那檔，按 ‹ 會回到這裡。</p>
-      ${howTo(`本益比＝股價 ÷ 近四季 EPS，虧損就沒有。${hasF ? `「預估」＝收盤 ÷ 你填的 ${fwdYear(Y)} 年預估 EPS，沒填的是「—」。` : ''}${isConcept ? '概念股名單是自訂的。' : '產業分類用證交所、櫃買公布的。'}評分只有成交金額前 350 大才有。`)}`;
+        <td>${r.pe ?? '<span class="dim">—</span>'}</td>${hasF ? `<td>${r.fpe ?? '—'}</td>` : ''}<td>${r.yld == null ? '—' : r.yld + '%'}</td><td class="${signClass(r.yoy)}">${sg(r.yoy)}</td><td>${r.score ?? '—'}</td><td class="${signClass(r.pct20)}">${sg(r.pct20)}</td></tr>`).join('')}
+      </tbody></table></div></details>
+      ${howTo(`本益比＝股價 ÷ 近四季 EPS；「—」＝虧損，或還沒有四季的財報。殖利率是交易所算的（最近年度，含配股）。${hasF ? `「預估」＝收盤 ÷ 你填的 ${fwdYear(Y)} 年預估 EPS，沒填的是「—」。` : ''}${isConcept ? '概念股名單是自訂的。' : '產業分類用證交所、櫃買公布的。'}評分只有成交金額前 350 大才有。`)}`;
     box.querySelectorAll('.peer-grp [data-grp]').forEach(b => b.addEventListener('click', () => { peerGroupSel[sid] = b.dataset.grp; paintPeers(stock); }));
-    box.querySelectorAll('tr[data-id]').forEach(tr => tr.addEventListener('click', () => {
+    box.querySelectorAll('[data-id]').forEach(tr => tr.addEventListener('click', () => {
       if (tr.dataset.id === sid) return;
       navStocks = rows.map(r => ({ stock_id: r.id, stock_name: r.name }));
       const cur = ($('.tab-btn.active') || {}).dataset;
@@ -95,12 +94,22 @@ async function paintPeers(stock) {
   } catch (e) { console.warn('peers failed', e); if (currentStock === stock) { box.innerHTML = '<div class="section-label">同業比較</div><div></div>'; failLine(box.lastChild, '同業資料', () => paintPeers(stock)); } }
 }
 
+// 營收年增長條：這檔＋成交值最大的 5 檔，由高到低（超過 ±100% 畫滿，數字照實寫）
+function peerBars(rows, sid) {
+  const a = rows.filter(r => r.id !== sid).slice(0, 5).concat(rows.filter(r => r.id === sid)).filter(r => r.yoy != null).sort((x, y) => y.yoy - x.yoy);
+  if (a.length < 3) return '';
+  const mx = Math.min(100, Math.max(...a.map(r => Math.abs(r.yoy)), 10));
+  return `<div class="vz-card pb"><div class="cs-h"><span>月營收年增</span></div>${a.map(r => `<p data-id="${r.id}" role="button" tabindex="0"${r.id === sid ? ' class="me"' : ''}><span>${mkEsc(r.name)}</span>${vzDiv(Math.max(-mx, Math.min(mx, r.yoy)), mx)}<b class="${signClass(r.yoy)}">${pctFmt(r.yoy, Math.abs(r.yoy) >= 100 ? 0 : 1)}</b></p>`).join('')}</div>`;
+}
+
+let peOpen = false;
 // 本益比比較：現在 vs 同業、本檔與同業各自在歷史的位置、每月走勢圖
 async function paintPeCompare(stock, G, grp, gname, rows, me) {
   const el = $('#pe-cmp');
   if (!el) return;
-  const sh = await peShard(stock.stock_id);
+  const [sh, fin] = await Promise.all([peShard(stock.stock_id), mkShard(stock.stock_id).catch(() => null)]);
   if (currentStock !== stock || !el.isConnected) return;
+  const e4 = coEps((fin && fin.q) || []).e4;
   const months = G.m, gser = G.g[grp].map(x => x[0]);
   const my = sh && sh.s[stock.stock_id] && sh.m.join() === months.join() ? sh.s[stock.stock_id] : null;
   const nowG = G.g[grp][G.g[grp].length - 1];   // [中位數, 有本益比, 虧損]
@@ -113,27 +122,30 @@ async function paintPeCompare(stock, G, grp, gname, rows, me) {
   const fmtRange = arr => { const a = arr.filter(x => x != null && x <= 300).sort((x, y) => x - y); return a.length ? `最低 ${a[0]}・中間 ${a[Math.floor(a.length / 2)]}・最高 ${a[a.length - 1]}` : ''; };
   const pctTxt = (p, y) => p == null ? '' : p <= 0 ? `過去 ${y} 年最低` : p >= 100 ? `過去 ${y} 年最高` : `比過去 ${y} 年 ${p}% 的月份高`;
   if (myNow != null) add('這檔', `${myNow} 倍`, pctTxt(pMy, yrs), pMy != null ? fmtRange(my) : '');
-  else add('這檔', '沒有', '近四季加起來是虧損');
+  else add('這檔', '—', e4 != null && e4 <= 0 ? '近四季加起來是虧損' : e4 == null ? '還沒有四季的財報（新上市或剛換代號）' : '獲利太少，算不出來');
   if (gNow != null) add('同業中位數', `${gNow} 倍`, pctTxt(pG, gyrs), fmtRange(gser));
   if (myNow != null && gNow) {
     const gap = r => { const x = Math.round((r - 1) * 100); return x < 0 ? `低 ${-x}%` : x > 0 ? `高 ${x}%` : '一樣'; };
     // 相對本益比：本檔 ÷ 同業中位數，跟自己過去 5 年比
     const rel5 = my ? my.map((v, i) => v != null && gser[i] ? v / gser[i] : null).slice(-60).filter(x => x != null).sort((x, y) => x - y) : [];
     const withPe = rows.filter(r => r.pe != null), rank = withPe.filter(r => r.pe < myNow).length + 1;
-    add('比同業', gap(myNow / gNow), rel5.length >= 24 ? `近 5 年通常${gap(rel5[Math.floor(rel5.length / 2)])}` : '', `下表 ${withPe.length} 檔裡第 ${rank} 低${nowG[2] ? `；另有 ${nowG[2]} 檔虧損沒算` : ''}`);
+    add('比同業', gap(myNow / gNow), rel5.length >= 24 ? `近 5 年通常${gap(rel5[Math.floor(rel5.length / 2)])}` : '', `同業 ${withPe.length} 檔裡第 ${rank} 低${nowG[2] ? `；另有 ${nowG[2]} 檔虧損沒算` : ''}`);
   }
   // 景氣循環提醒：整個族群都在歷史低檔時
   const note = pG != null && pG <= 25
-    ? `<div class="pe-note">整個${mkEsc(gname)}族群的本益比都在自己歷史的低檔。像記憶體這類景氣循環股常見的情況是：<b>獲利在高峰時本益比最低、獲利谷底時本益比最高（甚至虧損）</b>，市場會提前反應「獲利之後可能下滑」，所以本益比低但股價不一定漲。可以搭配看：月營收年增有沒有開始放緩（上方營收圖）、預估 EPS 有沒有繼續往上修、同業虧損家數的變化。以上是數據說明，不是買賣建議。</div>`
+    ? `<div class="pe-note">整個${mkEsc(gname)}族群的本益比都在自己歷史的低檔。景氣循環股常常是<b>賺最多的時候本益比最低</b>，所以低不代表便宜。${infoBtn('循環股的本益比', '像記憶體這類景氣循環股，獲利在高峰時本益比最低、獲利谷底時最高（甚至虧損）。市場會提前反應「獲利之後可能下滑」，所以本益比低，股價不一定漲。<br><br>可以搭配看：月營收年增有沒有放緩、預估 EPS 有沒有繼續往上修、同業虧損家數的變化。<br><br>這是數據說明，不是買賣建議。')}</div>`
     : '';
-  el.innerHTML = `<div class="pe-box">
-      <div class="pe-title">本益比比較</div>
+  // 上面「本益比位置」已經有結論 → 細節和走勢圖收起來，點開才畫圖
+  el.innerHTML = `<details class="ix-more pe-dt"${peOpen ? ' open' : ''}><summary>本益比走勢、跟同業比</summary><div class="pe-box">
       ${lines.join('')}
       <div class="two-seg"><div class="range-bar kl-seg pe-rng">${[[36, '3年'], [60, '5年'], [0, '全部']].map(([n, t]) => `<button class="range-btn ${n === peerPeRange ? 'active' : ''}" data-n="${n}">${t}</button>`).join('')}</div></div>
       <div id="pe-chart" class="chart-box" style="height:200px"></div>
       <div class="hint" style="padding:0">每月最後一個交易日的本益比。線斷掉＝那段期間虧損；超過 60 倍畫在 60。</div>
-      ${note}</div>`;
+      ${note}</div></details>`;
+  const dt = el.firstChild;
+  dt.addEventListener('toggle', () => { peOpen = dt.open; if (dt.open && !$('#pe-chart').querySelector('canvas')) draw(); });
   el.querySelectorAll('.pe-rng [data-n]').forEach(b => b.addEventListener('click', () => { peerPeRange = +b.dataset.n; paintPeCompare(stock, G, grp, gname, rows, me); }));
+  const draw = () => {
   const n = peerPeRange || months.length, from = Math.max(0, months.length - n);
   // 獲利很小時本益比會衝到上百、把圖壓扁 → 圖上超過 60 倍畫成 60（文字數字不受影響）
   const pts = (arr) => arr.slice(from).map((v, i) => { const ym = months[from + i], time = `${ym.slice(0, 4)}-${ym.slice(4)}-01`; return v != null && v <= 300 ? { time, value: Math.min(v, 60) } : { time }; });
@@ -146,6 +158,8 @@ async function paintPeCompare(stock, G, grp, gname, rows, me) {
   labelPanes(chart, box, ms.map(ym => `${ym.slice(0, 4)}-${ym.slice(4)}-01`), [{ pane: 0, dot: CO.gold, name: '本檔', top: 0.18,
     val: i => `<b>${my ? x(my[from + i]) : '—'}</b> <span class="kl-pl-n"><i class="kl-dot" style="background:${CO.blue}"></i>同業中位數</span> <b>${x(gser[from + i])}</b>` }], t => { const [y, m] = tmParts(t); return `${y}/${m}`; });
   showAllBars(chart, ms.length);
+  };
+  if (peOpen) draw();
 }
 
 // 獲利頁籤最上面：現在貴不貴（2026-12-24，v144）。新手最常問的一題，原本要滑到營收最下面才看得到。
@@ -160,15 +174,16 @@ async function paintPeNow(stock) {
     const v = V.s[sid];
     if (currentStock !== stock) return;
     if (!v) { box.innerHTML = ''; return; }
-    const pe = v[0], pb = v[2];
+    const pe = v[0], pb = v[2], fq = pe == null ? coEps(((await mkShard(sid).catch(() => null)) || {}).q || []) : null;
+    if (currentStock !== stock) return;
     const mine = sh && sh.s[sid], ser = mine ? mine.filter(x => x != null) : [];
     const p = pe != null && ser.length >= 24 ? pePctile(ser, pe) : null, yrs = mine ? peYears(mine) : 0;
     const grp = G && G.mem ? Object.keys(G.mem).find(k => G.mem[k].includes(sid)) || (I && I.s[sid]) : null;
     const g = grp && G.g[grp] ? G.g[grp][G.g[grp].length - 1][0] : null, gn = grp ? (G.names[grp] || (I && I.names[grp]) || '') : '';
     const peer = g != null ? `同業（${mkEsc(gn)}）本益比中間值 <b>${g}</b> 倍${pe != null ? `，這檔比較${Math.abs(pe / g - 1) < 0.05 ? '接近' : pe > g ? '高' : '低'}` : ''}` : '';
     box.innerHTML = `<div class="pn">
-      <div class="pn-h"><span>本益比位置</span><b>${pe != null ? `${pe} 倍` : '沒有本益比'}</b></div>
-      ${pe == null ? `<p>近四季加起來是虧損，所以沒有本益比${pb ? `。股價淨值比 <b>${pb}</b> 倍` : ''}。</p>` : ''}
+      <div class="pn-h"><span>本益比位置${infoBtn('本益比位置', '用交易所每天公布的本益比（股價 ÷ 近四季 EPS），看現在落在自己過去的哪個位置。虧損的月份沒有本益比，不算。<br><br>交易所用的股數或財報季別，有時跟這頁的 EPS 不一樣（例如剛配股、減資），所以自己用股價除 EPS 可能會對不起來。')}</span><b>${pe != null ? `${pe} 倍` : '沒有本益比'}</b></div>
+      ${pe == null ? `<p>${fq && fq.e4 > 0 ? '獲利太少，算不出本益比' : fq && fq.e4 == null ? '還沒有四季的財報，算不出本益比' : '近四季加起來是虧損，所以沒有本益比'}${pb ? `。股價淨值比 <b>${pb}</b> 倍` : ''}。</p>` : ''}
       ${p != null ? `<div class="pn-bar" role="img" aria-label="過去 ${yrs} 年裡，比 ${p}% 的月份高"><i style="left:${Math.min(98, Math.max(2, p))}%"></i></div>
         <div class="pn-ax"><span>過去最低</span><span>過去最高</span></div>
         <p>${p <= 0 ? `是自己過去 ${yrs} 年<b>最低</b>` : p >= 100 ? `是自己過去 ${yrs} 年<b>最高</b>` : `比自己過去 ${yrs} 年 <b>${p}%</b> 的月份高`}${ser.length < mine.length - mine.findIndex(x => x != null) ? '（虧損的月份不算）' : ''}。</p>` : ''}
@@ -181,7 +196,7 @@ async function paintPeNow(stock) {
       document.addEventListener('touchstart', () => { stop = true; }, { once: true, passive: true });
       const go = () => {
         if (stop || n++ > 30 || !$('#pane-revenue').classList.contains('active') || currentStock !== stock) return;
-        const el = $('#peer-box .peer-sum') || $('#peer-box .table-wrap');
+        const el = $('#peer-box .pb') || $('#peer-box .peer-sum') || $('#peer-box .table-wrap');
         if (el) { el.scrollIntoView({ block: 'start' }); if (++hit >= 3) return; }
         setTimeout(go, el ? 350 : 150);
       };

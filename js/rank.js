@@ -327,7 +327,7 @@ const RK_RUN = {
     }
     const rows = [];
     for (const [code, ids] of mem) {
-      let w = 0, wp = 0, w20 = 0, wp5 = 0, up = 0, dn = 0, n = 0, all = 0, f = 0, t = 0, best = null;
+      let w = 0, wp = 0, wa = 0, w20 = 0, wp5 = 0, up = 0, dn = 0, n = 0, all = 0, f = 0, t = 0, best = null;
       for (const id of ids) {
         const p = P.get(id), d0 = P.day.get(id);
         if (!p) continue;
@@ -335,11 +335,11 @@ const RK_RUN = {
         f += amt(id, 0); t += amt(id, 1); all++;
         if (p.old || p.pct == null) continue;  // 盤中沒有即時報價的（冷門股）不拿昨天的數字混進來
         const m = p.money || 0;
-        w += m; wp += p.pct * m; n++; if (p.pct > 0) up++; else if (p.pct < 0) dn++;
+        const a = (d0 && d0.money20) || m; w += m; wa += a; wp += p.pct * a; n++; if (p.pct > 0) up++; else if (p.pct < 0) dn++;
         if (!best || m > best.m) best = { m, name: p.name || (d0 || {}).name };
       }
       if (all < (con ? 2 : 3) || !(w > 0)) continue;
-      const pct = wp / w, pct5 = w20 ? wp5 / w20 : null, v = { chg: pct, chg5: pct5 ?? -999, money: w, f, t }[k], sh = best.m / w * 100;
+      const pct = wa ? wp / wa : 0, pct5 = w20 ? wp5 / w20 : null, v = { chg: pct, chg5: pct5 ?? -999, money: w, f, t }[k], sh = best.m / w * 100;
       rows.push({ id: code, sector: code, name: names[code], v, big: { chg: pctFmt(pct), chg5: rkP(pct5, 2), money: rkYi(w * 1e3, false), f: rkYi(f), t: rkYi(t) }[k], c: k === 'money' ? '' : signClass(v),
         sub: [sh >= 50 && all > 2 ? rkTag(`${mkEsc(best.name)}占 ${sh.toFixed(0)}%`, 'w') : '', `漲 ${up} 跌 ${dn}${n < all ? `（${n}/${all}）` : ''}`, k === 'money' || (sh >= 50 && all > 2) ? '' : `成交 ${rkYi(w * 1e3, false)}`],
         low: k === 'chg5' ? `今日 <em class="${signClass(pct)}">${pctFmt(pct)}</em>` : k === 'chg' ? `5日 <em class="${signClass(pct5)}">${rkP(pct5, 2)}</em>` : `今日 <em class="${signClass(pct)}">${pctFmt(pct)}</em>` });
@@ -359,7 +359,7 @@ const RK_SRC = '資料：證交所、櫃買中心每天公布（法人約 17:30�
 const RK_HELP = {
   up: ['漲幅', '今天漲最多的股票。', '收盤後排全部上市櫃股票；盤中只排成交值前 700 檔和你的自選（要即時報價才能排）。盤中的「成交值 ≥1 億」用前 20 日平均判斷，不會因為剛開盤量還小就漏掉。除權息當天是跟「參考價」比，不會把配息當成下跌。'],
   money: ['成交值', '今天最多錢在買賣的股票，代表市場的注意力在哪。', '成交值大不代表漲，漲跌看右下角。'],
-  sector: ['族群', '同產業或同概念的股票放在一起看。點一個族群看裡面的股票。', '漲跌＝用成交值加權，錢多的股票影響大。橘色「○○占 90%」＝這個族群的成交幾乎都是那一檔，漲跌其實是在說它。概念股是自訂名單，一檔可以在好幾個概念裡。盤中只算有即時報價的，括號裡是「有報價／全部」。'],
+  sector: ['族群', '同產業或同概念的股票放在一起看。點一個族群看裡面的股票。', '漲跌＝用近 20 天平均成交值加權，跟盤後報告同一套（熱力圖用市值加權，會不一樣）。橘色「○○占 90%」＝這個族群的成交幾乎都是那一檔，漲跌其實是在說它。概念股是自訂名單，一檔可以在好幾個概念裡。盤中只算有即時報價的，括號裡是「有報價／全部」。'],
   etf: ['ETF', '溢價＝市價比它手上股票的價值（淨值）貴；折價＝比較便宜。流入＝有人拿錢申購，流出＝贖回。', '淨值是投信盤中估算。溢價買進，之後縮回來就是損失。規模 5 億以下不排（規模榜除外）。'],
   exdiv: ['除權息', '接下來要配息或配股的股票，由近到遠。', '要在除息日的前一個交易日收盤前買進才領得到。除息當天股價會先扣掉股利，所以不是白拿。殖利率只算這一次。'],
   punish: ['處置股', '漲跌或週轉太誇張，被交易所放慢交易的股票，由快解除到晚解除。', '處置期間大約 5～20 分鐘才撮合一次，大量買賣要先付錢。橘色＝短期內再次處置，限制更嚴。'],
@@ -377,7 +377,7 @@ const RK_HELP = {
 };
 const rkHelpKey = () => (Rank.cat === 'down' ? 'up' : rkIsInst() ? 'inst' : Rank.cat === 'ann' ? Rank.annk : Rank.cat);
 function rkInfo() {
-  const h = RK_HELP[rkHelpKey()], x = Rank.res || {}, p = [h[1], h[2], x.extra, x.newFrom ? `「新」＝你上次（${mdTxt(x.newFrom)}）看的時候，還不在這個榜上。` : '', '「自選」按鈕：點一下只看自選，再點一下變成不含自選，再點一下恢復。', RK_SRC].filter(Boolean);
+  const h = RK_HELP[rkHelpKey()], x = Rank.res || {}, p = [h[1], h[2], x.extra, x.newFrom ? `「新」＝你上次（${mdTxt(x.newFrom)}）看的時候，還不在這個榜上。` : '', /^(up|down|dn)$/.test(Rank.cat) ? '成交值條件在盤中是用近 20 天平均來看，所以榜上可能有今天還沒成交那麼多的。' : '', Rank.cat === 'heat' ? '' : '「自選」按鈕：點一下只看自選，再點一下變成不含自選，再點一下恢復。', RK_SRC].filter(Boolean);
   showModal(`<div class="modal-title">${h[0]}</div>${p.map((t, i) => `<p class="rk-hp${i ? '' : ' a'}">${t}</p>`).join('')}
     <button class="modal-btn sh-no" data-go="help">名詞小辭典</button><button class="modal-btn sh-no" data-go="x">關閉</button>`);
   $('#modal-card').querySelector('[data-go="help"]').onclick = () => { closeModal(); openHelp(); };

@@ -14,7 +14,7 @@
 <script>
 // 版本號：每次改前端跟 sw.js 的 CACHE 一起 +1。所有 js/css 網址都帶這個版本，
 // 剛部署完 CDN 還沒全部換新時，才不會載到「新舊混在一起」的檔案（2026-10-13 發生過：新 radar.js 配舊 app.js → 載入失敗）。
-window.APP_V = '155';
+window.APP_V = '156';
 document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 </script>
 </head>
@@ -54,7 +54,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
       <div class="wl-top" id="wl-top" hidden></div>
       <div class="wl-head" id="wl-head" hidden>
         <button type="button" class="wlh-sort" id="wl-sort" aria-haspopup="dialog"><span></span></button>
-        <button type="button" class="wlh-trend" id="wl-head-help" aria-label="1日、5日、20日小格子是什麼意思"><span>1日</span><span>5日</span><span>20日</span></button>
+        <button type="button" class="wlh-trend" id="wl-head-help" aria-label="1日、5日、20日長條是什麼意思"><span>1日</span><span>5日</span><span>20日</span></button>
         <button type="button" class="wlh-right" id="wl-head-chg" aria-label="照漲跌排">漲跌</button>
       </div>
       <div class="watchlist" id="watchlist"></div>
@@ -95,7 +95,8 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
     </div>
 
     <div class="tabbar">
-      <button class="tab-btn active" data-tab="rt">即時</button>
+      <button class="tab-btn active" data-tab="ov">總覽</button>
+      <button class="tab-btn" data-tab="rt">即時</button>
       <button class="tab-btn" data-tab="etf" hidden>ETF</button>
       <button class="tab-btn" data-tab="kline">K 線</button>
       <button class="tab-btn" data-tab="inst">法人</button>
@@ -106,12 +107,22 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
       <button class="tab-btn" data-tab="profit">獲利</button>
       <button class="tab-btn" data-tab="div">股利</button>
       <button class="tab-btn" data-tab="news">新聞</button>
+      <button class="tab-btn" data-tab="forum">同學會</button>
+      <button class="tab-btn" data-tab="gift">紀念品</button>
     </div>
     <div class="tab-hint" id="tab-hint" hidden></div>
 
     <div class="tab-content">
-      <div class="tab-pane active" id="pane-rt">
-        <div id="co-entry"></div><div class="chart-container" id="chart-rt" style="height:250px"></div>
+      <div class="tab-pane active" id="pane-ov">
+        <div id="co-entry"></div>
+        <div id="ov-body"></div>
+      </div>
+
+      <div class="tab-pane" id="pane-forum"><div id="forum-body"></div></div>
+      <div class="tab-pane" id="pane-gift"><div id="gift-body"></div></div>
+
+      <div class="tab-pane" id="pane-rt">
+        <div class="chart-container" id="chart-rt" style="height:250px"></div>
         <p class="hint pad" id="rt-note"></p>
         <div class="rt-stats" id="rt-stats"></div>
         <div id="rt-book"></div>
@@ -212,14 +223,14 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
         </div>
         <div class="chart-container" id="chart-margin"></div>
         <div class="if-data">
-        <div class="section-label">每天融資融券 <small>張</small></div>
+        <details class="ix-more"><summary>每天融資融券表（張）</summary>
         <div class="table-wrap">
           <table class="data-table compact" id="table-margin">
             <thead><tr><th>日期</th><th>融資</th><th>增減</th><th>融券</th><th>增減</th><th>券資比</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
-        <p class="hint pad">融資＝借錢買的張數；融券＝借股票先賣的張數。券資比＝融券 ÷ 融資。約 21:40 更新。</p>
+        <p class="hint pad">融資＝借錢買的張數；融券＝借股票先賣的張數。券資比＝融券 ÷ 融資。約 21:40 更新。</p></details>
         </div>
         <div id="dt-sbl"></div>
       </div>
@@ -246,13 +257,13 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
         <div id="rev-ans"></div>
         <div class="chart-container" id="chart-revenue"></div>
         <div class="if-data">
-        <div class="section-label">每月營收</div>
+        <details class="ix-more"><summary>每月營收表</summary>
         <div class="table-wrap">
           <table class="data-table compact" id="table-revenue">
             <thead><tr><th>月份</th><th>營收</th><th>比上個月</th><th>比去年同月</th></tr></thead>
             <tbody></tbody>
           </table>
-        </div>
+        </div></details>
         <p class="hint pad" id="rev-note" hidden></p>
         </div>
         <div id="peer-box"></div>
@@ -262,6 +273,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
         <div id="prof-ans"></div>
         <div id="pe-now"></div>
         <div id="tgp-slot"></div>
+        <div id="pe-cmp"></div>
         <div class="section-label"><span><span class="q-nm">每季</span> EPS</span> <small>元</small></div>
         <div class="chart-container" id="chart-profit"></div>
 
@@ -390,7 +402,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
   <section id="screen-fn" class="screen">
     <div class="topbar">
       <button class="back-btn" id="btn-fn-back" aria-label="返回">‹</button>
-      <div class="title">財經重點新聞</div>
+      <div class="title">財經新聞</div>
       <div class="spacer"></div>
     </div>
     <div class="pf-scroll"><div id="fn-body"></div></div>
@@ -581,11 +593,26 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + APP_V + '">');
 
 </div>
 
-<!-- 圖表程式庫放這裡（2026-12-03 從 head 移下來：不擋首頁畫面先出來；所有使用都在函式裡） -->
-<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js"></script>
+<!-- 圖表程式庫：自己去下載，不擋其他程式（2027-01-01：原本那個網站一卡住，整個 App 都不能按）。8 秒沒下來就換備用網站；
+     先打開了有圖的頁面也沒關係，下載好會自動補畫（charts.js lwMissed）。crossorigin 要留著，少了離線快取存不進去。 -->
+<script>
+(function (urls) {
+  var ok = false;
+  function next(i) {
+    if (ok || i >= urls.length) return;
+    var s = document.createElement('script'), t = setTimeout(function () { next(i + 1); }, 8000), gone = false;
+    s.async = true; s.crossOrigin = 'anonymous'; s.src = urls[i];
+    s.onload = function () { clearTimeout(t); if (!ok && window.LightweightCharts) { ok = true; window.dispatchEvent(new Event('lw-ready')); } };
+    s.onerror = function () { clearTimeout(t); if (!gone) { gone = true; next(i + 1); } };
+    document.head.appendChild(s);
+  }
+  next(0);
+  window.addEventListener('online', function () { next(0); });
+})(['https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js', 'https://unpkg.com/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js']);
+</script>
 <script>
 // 載入順序有意義（共用全域）；新增 js 檔加在這個清單裡
-['icons', 'viz', 'api', 'backend', 'indicators', 'kpattern', 'charts', 'kladj', 'app', 'tab-chips', 'tab-fundamental', 'divtab', 'sdog', 'import', 'portfolio', 'radar', 'market', 'rank', 'taiex', 'mgratio', 'temp', 'etf', 'etfhold', 'tpcard', 'global', 'screener', 'news', 'notice', 'chipturn', 'sigstats', 'intramove', 'chipsum', 'wlextra', 'wltrend','panic', 'insight', 'peer', 'report', 'xiaoge', 'finnews', 'sectorquad', 'heatmap', 'homelist', 'swipe', 'mktcard', 'dtcard', 'backnav', 'company', 'guide', 'navbar', 'navback']
+['icons', 'viz', 'api', 'backend', 'indicators', 'kpattern', 'charts', 'kladj', 'app', 'tab-chips', 'tab-fundamental', 'divtab', 'sdog', 'import', 'portfolio', 'radar', 'market', 'rank', 'taiex', 'mgratio', 'temp', 'etf', 'etfhold', 'tpcard', 'global', 'screener', 'news', 'notice', 'chipturn', 'sigstats', 'intramove', 'chipsum', 'wlextra', 'wltrend','panic', 'insight', 'peer', 'overview', 'meet', 'report', 'xiaoge', 'finnews', 'sectorquad', 'heatmap', 'homelist', 'swipe', 'mktcard', 'dtcard', 'backnav', 'company', 'guide', 'navbar', 'navback']
   .forEach(n => document.write('<script src="js/' + n + '.js?v=' + APP_V + '"><\/script>'));
 </script>
 <script>
